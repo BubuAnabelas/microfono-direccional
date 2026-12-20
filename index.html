@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Micrófono direccional</title>
-<meta name="claude:search" content="Laboratorio interactivo de acústica para entender cómo un arreglo de micrófonos se vuelve direccional (beamforming delay-and-sum). Se arrastran fuentes de sonido virtuales y se apunta un haz para escuchar cómo una se amplifica y las demás se atenúan, con diagrama polar. También procesa un micrófono o un audio subido con filtros, ganancia y espectro, y explica micrófonos parabólicos y láser.">
+<meta name="claude:search" content="Laboratorio interactivo de acústica para entender cómo un arreglo de micrófonos se vuelve direccional (beamforming delay-and-sum). Se arrastran fuentes de sonido virtuales y se apunta un haz para escuchar cómo una se amplifica y las demás se atenúan, con diagrama polar. También graba con el micrófono y se autoajusta (calibración con tono, banda, reducción de ruido, ganancia y dirección) mostrando espectrogramas antes y después, y explica micrófonos parabólicos y láser.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
 <style>
@@ -41,16 +41,18 @@ button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#f
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
 .bars{display:grid;gap:8px;margin-top:10px}
-.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.2em;gap:8px;align-items:center;font-size:15px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) minmax(4.2em,auto);gap:8px;align-items:center;font-size:15px}
 .bar i{display:block;height:14px;border-radius:7px;background:var(--hot);transition:width .15s}
-.bar b{font-weight:400;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
+.bar b{white-space:nowrap;font-weight:400;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
 .track{background:var(--line);border-radius:7px}
 .note{font-size:14px;color:var(--mut)}
 .msg{border-left:4px solid var(--hot);padding:8px 12px;background:var(--bg);border-radius:6px;font-size:15px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
 ol li{margin:.35em 0}
 .big{font-size:clamp(30px,5vw,44px);font-weight:800;color:var(--hot);line-height:1}
-#osc,#spec{aspect-ratio:3/1}
+.sg{aspect-ratio:2/1;background:#121216}
+button:disabled{opacity:.4;cursor:default}
+details{margin-top:14px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 #laser{aspect-ratio:2/1}
 footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
@@ -62,7 +64,7 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <p>Un micrófono solo escucha en todas direcciones. Varios micrófonos juntos, con el retardo justo, se vuelven una “oreja” que apunta. Arrastrá las fuentes y el haz, y escuchá la diferencia con auriculares.</p>
 </div></header>
 <nav class="scroll" aria-label="Secciones">
-<a href="#sim">Simulador de haz</a><a href="#mic">Tu micrófono</a><a href="#parabola">Parábola</a><a href="#laser-sec">Micrófono láser</a><a href="#diy">Hacelo en casa</a>
+<a href="#sim">Simulador de haz</a><a href="#mic">Escuchar a distancia</a><a href="#parabola">Parábola</a><a href="#laser-sec">Micrófono láser</a><a href="#diy">Hacelo en casa</a>
 </nav>
 
 <section id="sim" style="border-top:0;padding-top:12px"><div class="w grid">
@@ -73,7 +75,7 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <div class="panel">
 <h2>Apuntá el haz</h2>
 <div class="row">
-<button id="simPlay" class="go">▶ Escuchar</button>
+<button id="simPlay" class="go">▶ Escuchar simulación</button>
 <button id="simRef" aria-pressed="false">Comparar con 1 micrófono</button>
 </div>
 <label for="steer">Dirección del haz <output id="steerO"></output></label>
@@ -104,33 +106,49 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 
 <section id="mic"><div class="w grid">
 <div>
-<canvas id="osc" aria-label="Forma de onda"></canvas>
-<p class="note">Forma de onda: presión del aire en el tiempo.</p>
-<canvas id="spec" aria-label="Espectro de frecuencias"></canvas>
-<p class="note">Espectro: cuánta energía hay en cada frecuencia (escala logarítmica, 50 Hz a 12 kHz). La zona clara es la banda que deja pasar el filtro.</p>
+<canvas id="sgA" class="sg" aria-label="Espectrograma de la grabación original"></canvas>
+<p class="note" id="sgAt">Espectrograma en vivo: el tiempo corre hacia la derecha, la frecuencia sube (escala logarítmica, 50 Hz a 12 kHz) y el color marca la intensidad. Los sonidos lejanos se ven como trazos tenues sobre la niebla del ruido.</p>
+<canvas id="sgB" class="sg" aria-label="Espectrograma de la grabación procesada" hidden></canvas>
+<p class="note" id="sgBt" hidden>Procesado: el ruido de fondo se aclara y queda solo la banda útil, amplificada.</p>
 </div>
 <div class="panel">
-<h2>Tu micrófono</h2>
-<p>Filtrá, amplificá y mirá el sonido real. Si tu dispositivo da dos canales (muchos celulares tienen dos micrófonos), podés apuntar un haz de verdad con el retardo estéreo.</p>
+<h2>Escuchar a distancia</h2>
+<p>Grabá con el celular y la app se ajusta sola: mide tu micrófono con un tono agudo, encuentra la banda donde están los sonidos, saca el ruido de fondo, amplifica y, si tu celular da dos micrófonos reales, apunta hacia la fuente más fuerte.</p>
+<h3>1. Grabar</h3>
 <div class="row">
-<button id="micBtn" class="go">🎙 Activar micrófono</button>
-<button id="monBtn" aria-pressed="false">Escuchar salida</button>
+<button id="recBtn" class="go">● Grabar</button>
+<button id="monBtn" aria-pressed="false">Escuchar en vivo</button>
+<span id="recT" class="note"></span>
 </div>
-<label for="micFile">…o analizá un audio grabado</label>
+<label for="micFile">…o usá un audio que ya tengas</label>
 <input type="file" id="micFile" accept="audio/*">
 <div id="micMsg" class="msg" hidden></div>
+<div id="calOut" class="note"></div>
+<button id="calBtn" style="margin-top:8px">Volver a calibrar</button>
+<h3 style="margin-top:18px">2. Escuchar</h3>
+<div class="row">
+<button id="playO" disabled>▶ Original</button>
+<button id="playP" class="go" disabled>▶ Procesado</button>
+</div>
+<div class="row">
+<button id="toSim" disabled>Usar en el simulador</button>
+<button id="dlBtn" disabled>Descargar WAV</button>
+</div>
+<div class="bars" id="autoOut"></div>
+<div id="srcOut"></div>
+<details id="man">
+<summary>Ajustes manuales</summary>
 <label for="lo">Filtro: desde <output id="loO"></output></label>
 <input type="range" id="lo" min="0" max="100" value="38" step="1">
 <label for="hi">Filtro: hasta <output id="hiO"></output></label>
 <input type="range" id="hi" min="0" max="100" value="80" step="1">
-<label for="gain">Amplificación <output id="gainO"></output></label>
-<input type="range" id="gain" min="0" max="40" value="12" step="1">
-<label for="sdel">Haz estéreo (retardo izquierda/derecha) <output id="sdelO"></output></label>
-<input type="range" id="sdel" min="-600" max="600" value="0" step="10">
-<label for="sdist">Distancia entre los dos micrófonos <output id="sdistO"></output></label>
-<input type="range" id="sdist" min="2" max="30" value="14" step="1">
-<p class="note" id="chInfo">Canales: sin señal todavía.</p>
-<p class="note">Usá auriculares al escuchar la salida: con parlante se acopla (el chillido de feedback). Un limitador protege tus oídos de picos.</p>
+<label for="nr">Reducción de ruido <output id="nrO"></output></label>
+<input type="range" id="nr" min="0" max="100" value="70" step="1">
+<label for="gain">Amplificación extra <output id="gainO"></output></label>
+<input type="range" id="gain" min="-12" max="24" value="0" step="1">
+<div class="row"><button id="applyMan">Aplicar</button><button id="autoAgain">Volver a automático</button></div>
+</details>
+<p class="note">A 50 metros un sonido llega unos 34 dB más débil que a 1 metro (la energía se reparte en una esfera cada vez más grande). La app limpia y amplifica, pero el micrófono del celular escucha en todas direcciones: para ganar alcance de verdad poné el celular en el foco de un paraguas forrado en aluminio (ver “Hacelo en casa”). Para escuchar en vivo usá auriculares, así no se acopla.</p>
 </div>
 </div></section>
 
@@ -171,9 +189,9 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <section id="diy" class="sky"><div class="w">
 <h2>Hacelo en casa</h2>
 <div class="cards">
-<div class="panel"><h3>Parábola con un paraguas</h3><ol><li>Forrá un paraguas o una fuente ensaladera grande con papel aluminio.</li><li>Poné el celular con el micrófono mirando hacia el plato, en el foco (más o menos a ¼ del diámetro del centro, si es una parábola poco profunda).</li><li>Movelo hasta que un sonido lejano se escuche más fuerte en la sección “Tu micrófono”.</li></ol></div>
+<div class="panel"><h3>Parábola con un paraguas</h3><ol><li>Forrá un paraguas o una fuente ensaladera grande con papel aluminio.</li><li>Poné el celular con el micrófono mirando hacia el plato, en el foco (más o menos a ¼ del diámetro del centro, si es una parábola poco profunda).</li><li>Movelo mientras mirás el espectrograma en vivo de “Escuchar a distancia” hasta que el sonido lejano se vea más brillante.</li></ol></div>
 <div class="panel"><h3>Cono de cartulina</h3><ol><li>Armá un cono de cartulina de 40 cm.</li><li>Poné el micrófono en la punta.</li><li>Compará el nivel apuntando al sonido y de costado. Funciona como una trompetilla al revés.</li></ol></div>
-<div class="panel"><h3>Arreglo de dos micrófonos</h3><ol><li>Usá un celular con dos micrófonos o dos micrófonos USB en estéreo.</li><li>Activá el micrófono arriba y medí la distancia entre ellos.</li><li>Mové el haz estéreo hasta que una persona que habla de costado suene más clara.</li></ol></div>
+<div class="panel"><h3>Arreglo de dos micrófonos</h3><ol><li>Usá un celular con dos micrófonos o dos micrófonos USB en estéreo.</li><li>Grabá en “Escuchar a distancia” con alguien hablando de costado.</li><li>La app mide la separación con el tono de calibración, detecta de dónde viene cada sonido y apunta el haz sola.</li></ol></div>
 </div>
 </div></section>
 
@@ -268,7 +286,7 @@ function rebuildSources(){ // al cambiar la cantidad de mics hay que desconectar
 function stopSim(){if(!sim)return;sim.s.forEach(s=>s.stops.forEach(n=>{try{n.stop()}catch(e){}}));sim.master.disconnect();sim=null}
 
 $('simPlay').onclick=()=>{
- if(st.playing){stopSim();st.playing=false;$('simPlay').textContent='▶ Escuchar'}
+ if(st.playing){stopSim();st.playing=false;$('simPlay').textContent='▶ Escuchar simulación'}
  else{buildSim();st.playing=true;$('simPlay').textContent='■ Detener'}
 };
 $('simRef').onclick=e=>{st.ref=!st.ref;e.currentTarget.setAttribute('aria-pressed',st.ref);setMix();draw()};
@@ -330,85 +348,263 @@ const roScene=new ResizeObserver(size);roScene.observe(cv);
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 const tick=()=>{if(!still.matches){phase+=.016;draw()}requestAnimationFrame(tick)};
 
-/* ---------- Tu micrófono ---------- */
-const mc={};let micStream=null,fileSrc=null,chans=1;
-function chain(){
- if(mc.in)return;const ctx=getCtx();
- mc.in=ctx.createGain();mc.split=ctx.createChannelSplitter(2);mc.dl=ctx.createDelay(.01);mc.dr=ctx.createDelay(.01);mc.sum=ctx.createGain();mc.sum.gain.value=.5;
- mc.in.connect(mc.split);mc.split.connect(mc.dl,0);mc.split.connect(mc.dr,1);mc.dl.connect(mc.sum);mc.dr.connect(mc.sum);
- mc.hp=ctx.createBiquadFilter();mc.hp.type='highpass';mc.lp=ctx.createBiquadFilter();mc.lp.type='lowpass';
- mc.g=ctx.createGain();mc.lim=ctx.createDynamicsCompressor();mc.lim.threshold.value=-10;mc.lim.ratio.value=20;mc.lim.attack.value=.002;
- mc.an=ctx.createAnalyser();mc.an.fftSize=4096;mc.an.smoothingTimeConstant=.7;mc.mon=ctx.createGain();mc.mon.gain.value=0;
- mc.sum.connect(mc.hp).connect(mc.lp).connect(mc.g).connect(mc.lim).connect(mc.an);mc.lim.connect(mc.mon).connect(ctx.destination);
- micParams();
+/* ---------- Escuchar a distancia ---------- */
+const fftTw={};
+function fft(re,im,inv){
+ const n=re.length;
+ for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+ let tw=fftTw[n];
+ if(!tw){tw=fftTw[n]=[new Float64Array(n/2),new Float64Array(n/2)];for(let k=0;k<n/2;k++){tw[0][k]=Math.cos(2*Math.PI*k/n);tw[1][k]=Math.sin(2*Math.PI*k/n)}}
+ const sg=inv?1:-1;
+ for(let len=2;len<=n;len<<=1){const h=len>>1,step=n/len;
+  for(let i=0;i<n;i+=len)for(let k=0;k<h;k++){const wr=tw[0][k*step],wi=sg*tw[1][k*step],a=i+k,b=a+h,xr=re[b]*wr-im[b]*wi,xi=re[b]*wi+im[b]*wr;re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi}}
+ if(inv)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n}
 }
-function micParams(){
- const lo=logF(+$('lo').value),hi=logF(+$('hi').value),gdb=+$('gain').value,us=+$('sdel').value,dist=$('sdist').value/100;
- $('loO').textContent=fmtF(lo);$('hiO').textContent=fmtF(hi);$('gainO').textContent='+'+gdb+' dB (×'+Math.pow(10,gdb/20).toFixed(1)+')';
- const s=C*us/1e6/dist, ang=Math.abs(s)<=1?Math.round(Math.asin(s)*180/Math.PI)+'°':'fuera de rango';
- $('sdelO').textContent=us+' µs → '+ang;$('sdistO').textContent=Math.round(dist*100)+' cm';
- if(!mc.in)return;const t=actx.currentTime;
- mc.hp.frequency.setTargetAtTime(Math.min(lo,hi*.9),t,.02);mc.lp.frequency.setTargetAtTime(hi,t,.02);mc.g.gain.setTargetAtTime(Math.pow(10,gdb/20),t,.02);
- const base=.002;mc.dl.delayTime.setTargetAtTime(base+Math.max(0,us)/1e6,t,.02);mc.dr.delayTime.setTargetAtTime(base+Math.max(0,-us)/1e6,t,.02);
-}
-['lo','hi','gain','sdel','sdist'].forEach(id=>$(id).addEventListener('input',micParams));
+const hann=N=>Float64Array.from({length:N},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/N));
+const rmsDb=x=>{let s=0;for(const v of x)s+=v*v;return 10*Math.log10(s/Math.max(1,x.length)+1e-12)};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const toV=f=>Math.round(100*Math.log(f/50)/Math.log(12000/50));
 const say=t=>{const m=$('micMsg');m.hidden=!t;m.textContent=t||''};
-function setMon(on){$('monBtn').setAttribute('aria-pressed',on);if(mc.mon)mc.mon.gain.setTargetAtTime(on?1:0,actx.currentTime,.03)}
-$('monBtn').onclick=()=>{chain();setMon($('monBtn').getAttribute('aria-pressed')!=='true')};
-function stopInputs(){if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null}if(fileSrc){try{fileSrc.stop()}catch(e){}fileSrc=null}mc.node&&mc.node.disconnect();$('micBtn').textContent='🎙 Activar micrófono'}
-$('micBtn').onclick=async()=>{
- if(micStream){stopInputs();return}
- chain();say('');
- try{
-  if(!navigator.mediaDevices?.getUserMedia)throw new Error('sin api');
-  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:2}}});
-  stopInputsKeep();
-  const tr=micStream.getAudioTracks()[0],set=tr.getSettings?tr.getSettings():{};chans=set.channelCount||1;
-  mc.node=actx.createMediaStreamSource(micStream);
-  if(chans<2){const up=actx.createChannelMerger(2);mc.node.connect(up,0,0);mc.node.connect(up,0,1);mc.node=up}
-  mc.node.connect(mc.in);
-  $('chInfo').textContent=chans>=2?'Canales: 2 (estéreo). El haz estéreo funciona de verdad.':'Canales: 1 (mono). El navegador da un solo micrófono, así que el haz estéreo no cambia nada; probá filtros y ganancia, o una parábola.';
-  $('micBtn').textContent='■ Detener micrófono';
- }catch(e){
-  micStream=null;
-  say('El navegador no dio acceso al micrófono. Dentro de la vista de Claude está bloqueado por seguridad: abrí esta misma página como archivo independiente desde un sitio https (o localhost), o subí un audio grabado acá abajo.');
+const blockMsg='El navegador no dio acceso al micrófono. Dentro de la vista de Claude está bloqueado por seguridad: abrí la página desde su link https (GitHub Pages) o subí un audio grabado.';
+
+let micStream=null,srcNode=null,capNode=null,an=null,mode='idle',chunks=[],cal=null,rec=null,res=null,bufO=null,bufP=null,playing=null,mon=null,recStart=0,recTimer=null,live=false;
+const capCode="class C extends AudioWorkletProcessor{process(i){const x=i[0];if(x&&x.length)this.port.postMessage([x[0].slice(),(x[1]||x[0]).slice()]);return true}}registerProcessor('cap',C)";
+
+async function ensureMic(){
+ const ctx=getCtx();try{await ctx.resume()}catch(e){}
+ if(micStream)return true;
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say(blockMsg);return false}
+ try{micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:2}}})}
+ catch(e){micStream=null;say(blockMsg);return false}
+ if(!capNode){
+  try{
+   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([capCode],{type:'application/javascript'})));
+   capNode=new AudioWorkletNode(ctx,'cap',{numberOfInputs:1,numberOfOutputs:1,channelCount:2,channelCountMode:'explicit',channelInterpretation:'speakers'});
+   capNode.port.onmessage=e=>{if(mode!=='idle')chunks.push(e.data)};
+  }catch(e){
+   capNode=ctx.createScriptProcessor(4096,2,2);capNode.channelCount=2;capNode.channelCountMode='explicit';
+   capNode.onaudioprocess=e=>{if(mode==='idle')return;const b=e.inputBuffer;chunks.push([b.getChannelData(0).slice(),b.getChannelData(b.numberOfChannels>1?1:0).slice()])};
+  }
+  const mute=ctx.createGain();mute.gain.value=0;capNode.connect(mute).connect(ctx.destination);
+  an=ctx.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=.3;
  }
-};
-function stopInputsKeep(){if(fileSrc){try{fileSrc.stop()}catch(e){}fileSrc=null}}
-$('micFile').onchange=async e=>{
- const f=e.target.files[0];if(!f)return;chain();
- try{
-  const buf=await actx.decodeAudioData(await f.arrayBuffer());
-  if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;$('micBtn').textContent='🎙 Activar micrófono'}
-  stopInputsKeep();mc.node&&mc.node.disconnect();
-  fileSrc=actx.createBufferSource();fileSrc.buffer=buf;fileSrc.loop=true;
-  chans=buf.numberOfChannels;let n=fileSrc;
-  if(chans<2){const up=actx.createChannelMerger(2);fileSrc.connect(up,0,0);fileSrc.connect(up,0,1);n=up}
-  n.connect(mc.in);mc.node=n;fileSrc.start();setMon(true);say('');
-  $('chInfo').textContent='Audio: '+(chans>=2?'estéreo, el haz estéreo funciona.':'mono.')+' Duración '+buf.duration.toFixed(1)+' s, en bucle.';
- }catch(err){say('No pude leer ese archivo de audio. Probá con MP3, WAV u OGG.')}
-};
-const osc=$('osc'),oc=osc.getContext('2d'),sp=$('spec'),sc=sp.getContext('2d');
-function fit(c,x){const d=devicePixelRatio||1;c.width=c.clientWidth*d;c.height=c.clientHeight*d;x.setTransform(d,0,0,d,0,0)}
-const roMic=new ResizeObserver(()=>{fit(osc,oc);fit(sp,sc)});roMic.observe(osc);roMic.observe(sp);
-let td=null,fd=null;
-function micDraw(){
- const w=osc.clientWidth,h=osc.clientHeight,ink=css('--ink'),mut=css('--mut');
- oc.clearRect(0,0,w,h);sc.clearRect(0,0,sp.clientWidth,sp.clientHeight);
- if(mc.an){
-  td=td||new Float32Array(mc.an.fftSize);fd=fd||new Float32Array(mc.an.frequencyBinCount);
-  mc.an.getFloatTimeDomainData(td);mc.an.getFloatFrequencyData(fd);
-  oc.beginPath();for(let i=0;i<td.length;i+=4){const x=i/td.length*w,y=h/2-td[i]*h*.45;i?oc.lineTo(x,y):oc.moveTo(x,y)}oc.strokeStyle='#ff4d2e';oc.lineWidth=2;oc.stroke();
-  let rms=0;for(const v of td)rms+=v*v;rms=Math.sqrt(rms/td.length);
-  oc.fillStyle=ink;oc.font='13px Archivo,sans-serif';oc.fillText('nivel '+db(rms).toFixed(0)+' dBFS',10,18);
-  const sw=sp.clientWidth,sh=sp.clientHeight,lo=+$('lo').value,hi=+$('hi').value;
-  sc.fillStyle='rgba(255,77,46,.12)';sc.fillRect(lo/100*sw,0,(hi-lo)/100*sw,sh);
-  const nyq=actx.sampleRate/2;sc.fillStyle=ink;
-  for(let px=0;px<sw;px+=3){const f=logF(px/sw*100),b=Math.min(fd.length-1,Math.round(f/nyq*fd.length)),v=Math.max(0,(fd[b]+100)/80);sc.fillRect(px,sh-v*sh,2,v*sh)}
-  sc.fillStyle=mut;[100,1000,10000].forEach(f=>{const x=Math.log(f/50)/Math.log(12000/50)*sw;sc.fillText(fmtF(f),x+3,14)});
- }else{oc.fillStyle=mut;oc.font='15px Archivo,sans-serif';oc.fillText('Activá el micrófono o subí un audio',12,h/2)}
- requestAnimationFrame(micDraw);
+ srcNode=ctx.createMediaStreamSource(micStream);srcNode.connect(capNode);srcNode.connect(an);
+ live=true;showResult(false);
+ return true;
 }
+function joinChunks(){
+ const n=chunks.reduce((a,c)=>a+c[0].length,0),L=new Float32Array(n),R=new Float32Array(n);let o=0;
+ for(const [l,r] of chunks){L.set(l,o);R.set(r,o);o+=l.length}
+ chunks=[];return [L,R];
+}
+function isStereo(L,R){let d=0,e=0;for(let i=0;i<L.length;i+=3){d+=(L[i]-R[i])**2;e+=L[i]**2+R[i]**2}return e>0&&d>e*2e-3}
+
+/* Calibración: tono de barrido por el parlante mientras se graba */
+function chirpRef(f0,f1,T,fs){const n=Math.round(T*fs),r=new Float32Array(n);for(let i=0;i<n;i++){const t=i/fs;r[i]=(1-Math.abs(2*i/n-1))*Math.sin(2*Math.PI*(f0*t+(f1-f0)*t*t/(2*T)))}return r}
+function playChirp(f0,f1,T){const o=actx.createOscillator(),g=actx.createGain(),t0=actx.currentTime+.05;o.frequency.setValueAtTime(f0,t0);o.frequency.linearRampToValueAtTime(f1,t0+T);g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(.6,t0+T/2);g.gain.linearRampToValueAtTime(0,t0+T);o.connect(g).connect(actx.destination);o.start(t0);o.stop(t0+T+.05)}
+function matched(x,ref){
+ let n=1;while(n<x.length+ref.length)n<<=1;
+ const ar=new Float64Array(n),ai=new Float64Array(n),br=new Float64Array(n),bi=new Float64Array(n);
+ ar.set(x);br.set(ref);fft(ar,ai);fft(br,bi);
+ for(let i=0;i<n;i++){const r=ar[i]*br[i]+ai[i]*bi[i],m=ai[i]*br[i]-ar[i]*bi[i];ar[i]=r;ai[i]=m}
+ fft(ar,ai,true);
+ const m=Math.max(3,x.length-ref.length),abs=new Float64Array(m);let best=0,lag=0;
+ for(let k=0;k<m;k++){const v=Math.abs(ar[k]);abs[k]=v;if(v>best){best=v;lag=k}}
+ let fl=lag;if(lag>0&&lag<m-1){const a=abs[lag-1],c=abs[lag+1],d=a-2*best+c;if(d)fl=lag+.5*(a-c)/d}
+ const med=Float64Array.from(abs).sort()[m>>1]||1e-12;
+ return{lag:fl,snr:best/med};
+}
+async function calibrate(){
+ if(!await ensureMic())return false;
+ const fs=actx.sampleRate;$('calOut').textContent='Calibrando: vas a oír un pitido agudo corto…';
+ let L,R,ok=null;
+ for(const [f0,f1,lab] of [[15000,19000,'agudo (15 a 19 kHz)'],[1500,5000,'audible (1,5 a 5 kHz)']]){
+  if(f1>fs/2-500)continue;
+  chunks=[];mode='cal';await sleep(300);playChirp(f0,f1,.4);await sleep(900);mode='idle';
+  [L,R]=joinChunks();if(L.length<fs*.5)continue;
+  const ref=chirpRef(f0,f1,.4,fs),a=matched(L,ref),b=matched(R,ref);
+  if(a.snr>8){ok={lab,a,b,hf:f0>10000};break}
+ }
+ if(!L||!L.length){$('calOut').textContent='No llegó audio del micrófono.';return false}
+ const stereo=isStereo(L,R),noise=rmsDb(L.subarray(0,Math.floor(fs*.25)));
+ let spacing=.14,dt=0;
+ if(ok&&stereo){dt=ok.b.lag-ok.a.lag;if(Math.abs(dt)>.5)spacing=Math.min(.3,Math.max(.02,Math.abs(dt)/fs*C))}
+ cal={stereo,spacing,noise,fs,heard:!!ok,hf:ok&&ok.hf};
+ const lines=[
+  ok?'Tono '+ok.lab+' detectado con claridad (señal/ruido ×'+Math.round(ok.a.snr)+').':'No escuché el tono de calibración: subí el volumen del celular. Sigo igual con valores típicos.',
+  stereo?'Micrófonos: 2 reales'+(ok&&Math.abs(dt)>.5?', separados unos '+Math.round(spacing*100)+' cm (medido por la diferencia de llegada del tono).':', separación supuesta 14 cm.'):'Micrófonos: tu navegador entrega 1 solo canal, así que la dirección no se puede calcular con electrónica. Usá la parábola.',
+  'Ruido de fondo: '+noise.toFixed(0)+' dBFS'+(ok&&ok.hf?'. Tu micrófono capta hasta 19 kHz.':'.')
+ ];
+ $('calOut').innerHTML=lines.map(l=>'<p style="margin:.3em 0">'+l+'</p>').join('');
+ return true;
+}
+
+/* Dirección con GCC-PHAT entre los dos canales */
+function directions(L,R,fs){
+ const N=4096,hop=2048,maxLag=Math.ceil(((cal&&cal.spacing)||.2)*1.15/C*fs),hist=new Float64Array(2*maxLag+1),w=hann(N),F=N/2+1;
+ const b0=Math.floor(250/fs*N),b1=Math.min(F-1,Math.floor(8000/fs*N)),xr=new Float64Array(N),xi=new Float64Array(N),yr=new Float64Array(N),yi=new Float64Array(N);
+ const frames=[];for(let s=0;s+N<=L.length;s+=hop)frames.push(s);
+ const spec=(s)=>{for(let i=0;i<N;i++){xr[i]=L[s+i]*w[i];yr[i]=R[s+i]*w[i];xi[i]=yi[i]=0}fft(xr,xi);fft(yr,yi)};
+ // 1ª pasada: piso de ruido por frecuencia (percentil 15)
+ const step=Math.max(1,Math.floor(frames.length/300)),cols=Array.from({length:F},()=>[]);
+ for(let f=0;f<frames.length;f+=step){spec(frames[f]);for(let k=b0;k<=b1;k++)cols[k].push(Math.hypot(xr[k],xi[k])*Math.hypot(yr[k],yi[k]))}
+ const nz=new Float64Array(F);for(let k=b0;k<=b1;k++){const c=cols[k].sort((a,b)=>a-b);nz[k]=(c[Math.floor(c.length*.15)]||0)*4+1e-20}
+ // 2ª pasada: GCC-PHAT solo con las frecuencias que sobresalen del ruido
+ for(const s of frames){
+  spec(s);let used=0,wsum=0;
+  for(let k=0;k<N;k++){const kk=k<=N/2?k:N-k;if(kk<b0||kk>b1){xr[k]=xi[k]=0;continue}
+   const r=xr[k]*yr[k]+xi[k]*yi[k],m=xi[k]*yr[k]-xr[k]*yi[k],a=Math.hypot(r,m)||1e-20,snr=a/nz[kk];
+   if(snr<4){xr[k]=xi[k]=0;continue}const wt=Math.min(1,Math.log10(snr/4)+.3);xr[k]=r/a*wt;xi[k]=m/a*wt;if(k<=N/2){used++;wsum+=wt}}
+  if(used<2)continue;
+  fft(xr,xi,true);
+  let best=-1,bk=0;for(let k=-maxLag;k<=maxLag;k++){const v=xr[(k+N)%N];if(v>best){best=v;bk=k}}
+  hist[bk+maxLag]+=Math.min(1,wsum/3);
+ }
+ const h=hist.map((v,i)=>.25*(hist[i-1]||0)+.5*v+.25*(hist[i+1]||0)),tot=h.reduce((a,b)=>a+b,0),out=[];
+ if(!tot)return out;
+ for(let p=0;p<3;p++){let bi=0;for(let i=1;i<h.length;i++)if(h[i]>h[bi])bi=i;let v=0;for(let i=Math.max(0,bi-3);i<=Math.min(h.length-1,bi+3);i++){v+=h[i];h[i]=0}if(!v||(out.length&&v<out[0].w*tot*.25))break;out.push({k:bi-maxLag,w:v/tot})}
+ return out; // k: R adelantado k muestras respecto de L (d=-k)
+}
+
+/* Procesamiento espectral: banda, reducción de ruido y ganancia */
+function stft(x,fs,opt){
+ const N=1024,H=256,F=N/2+1,w=hann(N).map(Math.sqrt),nFr=Math.max(1,Math.floor((x.length-N)/H)+1);
+ const re=new Float64Array(N),im=new Float64Array(N),mag=new Float32Array(nFr*F);
+ for(let f=0;f<nFr;f++){for(let i=0;i<N;i++){re[i]=(x[f*H+i]||0)*w[i];im[i]=0}fft(re,im);for(let k=0;k<F;k++)mag[f*F+k]=Math.hypot(re[k],im[k])}
+ const step=Math.max(1,Math.floor(nFr/600)),noise=new Float32Array(F),p95=new Float32Array(F),med=new Float32Array(F),col=[];
+ for(let k=0;k<F;k++){col.length=0;for(let f=0;f<nFr;f+=step)col.push(mag[f*F+k]);col.sort((a,b)=>a-b);noise[k]=col[Math.floor(col.length*.15)]*2+1e-9;p95[k]=col[Math.floor(col.length*.95)];med[k]=col[col.length>>1]}
+ let {lo,hi}=opt;
+ if(opt.auto){
+  const kA=Math.ceil(90/fs*N),kB=Math.min(F-1,Math.floor(12000/fs*N)),wt=[];let tot=0;
+  for(let k=kA;k<=kB;k++){const v=Math.max(0,p95[k]-3*noise[k])**2;wt.push(v);tot+=v}
+  if(tot>0){let c=0;lo=hi=null;for(let i=0;i<wt.length;i++){c+=wt[i];if(lo===null&&c>=tot*.03)lo=(kA+i)*fs/N;if(hi===null&&c>=tot*.97)hi=(kA+i+1)*fs/N}}
+  else{lo=250;hi=5000}
+  lo=Math.max(80,Math.round(lo));hi=Math.min(12000,Math.round(hi));if(hi<lo*2)hi=Math.min(12000,lo*2);if(hi<lo*2)lo=hi/2;
+ }
+ const s=opt.nr/100,alpha=1+1.5*s,floor=Math.max(.06,1-s),y=new Float32Array(x.length),omag=new Float32Array(nFr*F),prev=new Float32Array(F).fill(1),gsum=new Float64Array(F);
+ const mask=Float32Array.from({length:F},(_,k)=>{const f=k*fs/N||1;return f<lo?(f/lo)**4:f>hi?(hi/f)**4:1});
+ for(let f=0;f<nFr;f++){
+  for(let i=0;i<N;i++){re[i]=(x[f*H+i]||0)*w[i];im[i]=0}fft(re,im);
+  for(let k=0;k<F;k++){
+   const m=mag[f*F+k]+1e-12,n=noise[k];let g=Math.sqrt(Math.max(floor*floor,1-alpha*(n*n)/(m*m)));
+   g=g>prev[k]?g:.6*prev[k]+.4*g;prev[k]=g;const t=g*mask[k];gsum[k]+=t;
+   re[k]*=t;im[k]*=t;if(k&&k<N/2){re[N-k]*=t;im[N-k]*=t}omag[f*F+k]=m*t;
+  }
+  fft(re,im,true);for(let i=0;i<N;i++)if(f*H+i<y.length)y[f*H+i]+=re[i]*w[i]/2;
+ }
+ let nb=0,na=0;for(let k=1;k<F;k++){nb+=noise[k]**2;na+=(noise[k]*gsum[k]/nFr)**2}
+ return{y,mag,omag,nFr,F,N,H,lo,hi,noiseDrop:10*Math.log10(nb/Math.max(na,1e-20))};
+}
+function loud(y,fs,extraDb){
+ const fr=Math.floor(fs*.05),e=[];for(let i=0;i+fr<=y.length;i+=fr){let s=0;for(let j=0;j<fr;j++)s+=y[i+j]**2;e.push(s/fr)}
+ e.sort((a,b)=>a-b);const act=e.slice(Math.floor(e.length*.6));const r=act.length?10*Math.log10(act.reduce((a,b)=>a+b,0)/act.length+1e-12):-60;
+ const g=Math.min(45,Math.max(0,-18-r))+extraDb,lin=10**(g/20);let env=0;const rel=Math.exp(-1/(fs*.15)),out=new Float32Array(y.length);
+ for(let i=0;i<y.length;i++){const v=y[i]*lin,a=Math.abs(v);env=a>env?a:env*rel;out[i]=env>.9?v*.9/env:v}
+ return{out,g};
+}
+function mkBuf(x,fs){const b=getCtx().createBuffer(1,x.length,fs);b.getChannelData(0).set(x);return b}
+async function processRec(opt){
+ if(!rec)return;stopPlay();say('');$('calOut').dataset.busy='1';
+ const prevTxt=$('recT').textContent;$('recT').textContent='Procesando…';await sleep(40);
+ const {L,R,fs}=rec;let x=L,dir='';
+ if(rec.stereo){
+  if(!rec.dirs)rec.dirs=directions(L,R,fs);
+  const src=rec.dirs[rec.focus||0];
+  if(src){const d=-src.k;x=new Float32Array(L.length);for(let i=0;i<L.length;i++)x[i]=.5*(L[i]+(R[i+d]??0))}
+ }
+ const r=stft(x,fs,opt),lo2=loud(r.y,fs,opt.extra||0);
+ res={...r,gain:lo2.g,nr:opt.nr};bufO=mkBuf(L,fs);bufP=mkBuf(lo2.out,fs);
+ if(opt.auto){$('lo').value=toV(r.lo);$('hi').value=toV(r.hi);$('nr').value=opt.nr;$('gain').value=0;manLabels()}
+ const sp=(cal&&cal.spacing)||.14,ang=k=>{const s=-k/fs*C/sp;return Math.abs(s)<=1?Math.round(Math.asin(s)*180/Math.PI)+'°':'muy de costado'};
+ const rows=[['Banda útil',fmtF(r.lo)+' a '+fmtF(r.hi),Math.min(100,(toV(r.hi)-toV(r.lo)))],['Ruido de fondo','−'+Math.max(0,r.noiseDrop).toFixed(0)+' dB',Math.min(100,r.noiseDrop*3)],['Amplificación','+'+lo2.g.toFixed(0)+' dB',Math.min(100,lo2.g*2.2)]];
+ if(rec.stereo&&rec.dirs.length)rows.push(['Dirección',ang(rec.dirs[rec.focus||0].k),Math.round(rec.dirs[rec.focus||0].w*100)]);
+ else rows.push(['Dirección','1 canal: sin dato',0]);
+ $('autoOut').innerHTML='<h3 style="margin:14px 0 4px">'+(opt.auto?'Ajustes automáticos':'Ajustes manuales')+'</h3>'+rows.map(([a,b,p])=>`<div class="bar"><span>${a}</span><span class="track"><i style="width:${Math.max(2,p)}%"></i></span><b>${b}</b></div>`).join('');
+ $('srcOut').innerHTML=rec.stereo&&rec.dirs.length>1?'<p class="note" style="margin-top:12px">Fuentes detectadas. Tocá una para apuntar el haz hacia ella:</p><div class="row">'+rec.dirs.map((s,i)=>`<button data-src="${i}" aria-pressed="${i===(rec.focus||0)}">${String.fromCharCode(65+i)}: ${ang(s.k)} · ${Math.round(s.w*100)}%</button>`).join('')+'</div>':'';
+ ['playO','playP','toSim','dlBtn'].forEach(id=>$(id).disabled=false);
+ $('recT').textContent=prevTxt;live=false;showResult(true);drawSg();
+}
+const autoOpt=()=>({auto:true,nr:70,extra:0});
+const manOpt=()=>({auto:false,lo:logF(+$('lo').value),hi:logF(+$('hi').value),nr:+$('nr').value,extra:+$('gain').value});
+function manLabels(){$('loO').textContent=fmtF(logF(+$('lo').value));$('hiO').textContent=fmtF(logF(+$('hi').value));$('nrO').textContent=$('nr').value+'%';$('gainO').textContent=(+$('gain').value>=0?'+':'')+$('gain').value+' dB';updMon()}
+['lo','hi','nr','gain'].forEach(id=>$(id).addEventListener('input',manLabels));
+$('applyMan').onclick=()=>processRec(manOpt());
+$('autoAgain').onclick=()=>processRec(autoOpt());
+$('srcOut').addEventListener('click',e=>{const b=e.target.closest('[data-src]');if(!b)return;rec.focus=+b.dataset.src;processRec($('man').open?manOpt():autoOpt())});
+
+/* Grabar */
+function stopRec(){
+ mode='idle';clearInterval(recTimer);$('recBtn').textContent='● Grabar';
+ const [L,R]=joinChunks(),fs=actx.sampleRate;
+ if(L.length<fs){say('La grabación fue muy corta. Grabá al menos 2 segundos.');return}
+ rec={L,R,fs,stereo:isStereo(L,R),focus:0};$('recT').textContent=(L.length/fs).toFixed(1)+' s grabados';
+ processRec(autoOpt());
+}
+$('recBtn').onclick=async()=>{
+ if(mode==='rec'){stopRec();return}if(mode!=='idle')return;
+ say('');stopPlay();
+ if(!await ensureMic())return;
+ live=true;showResult(false);
+ if(!cal){$('recBtn').disabled=true;await calibrate();$('recBtn').disabled=false}
+ chunks=[];mode='rec';recStart=performance.now();$('recBtn').textContent='■ Detener';
+ recTimer=setInterval(()=>{const s=(performance.now()-recStart)/1000;$('recT').textContent='Grabando '+s.toFixed(0)+' s';if(s>=120)stopRec()},250);
+};
+$('calBtn').onclick=async()=>{if(mode!=='idle')return;$('calBtn').disabled=true;await calibrate();$('calBtn').disabled=false};
+$('micFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{const ctx=getCtx(),b=await ctx.decodeAudioData(await f.arrayBuffer()),L=b.getChannelData(0),R=b.numberOfChannels>1?b.getChannelData(1):L;
+  rec={L,R,fs:b.sampleRate,stereo:b.numberOfChannels>1&&isStereo(L,R),focus:0};$('recT').textContent=b.duration.toFixed(1)+' s de audio';processRec(autoOpt())}
+ catch(err){say('No pude leer ese archivo de audio. Probá con MP3, WAV u OGG.')}
+};
+
+/* Reproducir */
+function btnLabels(){$('playO').textContent=playing&&playing.w==='o'?'■ Detener':'▶ Original';$('playP').textContent=playing&&playing.w==='p'?'■ Detener':'▶ Procesado'}
+function stopPlay(){if(playing){try{playing.s.stop()}catch(e){}playing=null}btnLabels()}
+async function play(w){
+ const was=playing&&playing.w;stopPlay();if(was===w)return;
+ const ctx=getCtx();try{await ctx.resume()}catch(e){}
+ const s=ctx.createBufferSource();s.buffer=w==='o'?bufO:bufP;s.connect(ctx.destination);s.start();
+ playing={s,w,t0:ctx.currentTime,dur:s.buffer.duration};s.onended=()=>{if(playing&&playing.s===s){playing=null;btnLabels()}};btnLabels();
+}
+$('playO').onclick=()=>play('o');$('playP').onclick=()=>play('p');
+$('toSim').onclick=()=>{if(!bufP)return;userBuf=bufP;srcs[0].name='Tu grabación';srcs[0].f=Math.round(Math.sqrt(res.lo*res.hi));if(st.playing){stopSim();buildSim()}draw();document.getElementById('sim').scrollIntoView({behavior:'smooth'})};
+function wav(buf){const d=buf.getChannelData(0),n=d.length,ab=new ArrayBuffer(44+n*2),v=new DataView(ab),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,buf.sampleRate,true);v.setUint32(28,buf.sampleRate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,d[i]))*32767,true);return new Blob([ab],{type:'audio/wav'})}
+$('dlBtn').onclick=()=>{if(!bufP)return;try{const a=document.createElement('a');a.href=URL.createObjectURL(wav(bufP));a.download='grabacion-procesada.wav';document.body.append(a);a.click();a.remove()}catch(e){say('Este visor no permite descargas. Abrí la página desde su link propio.')}};
+
+/* Escuchar en vivo (con auriculares) */
+function updMon(){if(!mon)return;const t=actx.currentTime,lo=res?res.lo:logF(+$('lo').value),hi=res?res.hi:logF(+$('hi').value);mon.hp.frequency.setTargetAtTime(lo,t,.02);mon.lp.frequency.setTargetAtTime(hi,t,.02);mon.g.gain.setTargetAtTime(10**((20+ +$('gain').value)/20),t,.02)}
+$('monBtn').onclick=async()=>{
+ const on=$('monBtn').getAttribute('aria-pressed')!=='true';
+ if(on){if(!await ensureMic())return;const ctx=actx;
+  if(!mon){mon={hp:ctx.createBiquadFilter(),lp:ctx.createBiquadFilter(),g:ctx.createGain(),lim:ctx.createDynamicsCompressor(),out:ctx.createGain()};mon.hp.type='highpass';mon.lp.type='lowpass';mon.lim.threshold.value=-8;mon.lim.ratio.value=20;mon.lim.attack.value=.002;mon.hp.connect(mon.lp).connect(mon.g).connect(mon.lim).connect(mon.out).connect(ctx.destination)}
+  srcNode.connect(mon.hp);mon.out.gain.value=1;updMon();live=true;showResult(false);
+ }else if(mon){try{srcNode.disconnect(mon.hp)}catch(e){}}
+ $('monBtn').setAttribute('aria-pressed',on);
+};
+
+/* Espectrogramas */
+const sgA=$('sgA'),ga=sgA.getContext('2d'),sgB=$('sgB'),gb=sgB.getContext('2d');let imgA=null,imgB=null;
+function fitC(c,g){const d=devicePixelRatio||1;c.width=Math.round(c.clientWidth*d);c.height=Math.round(c.clientHeight*d);g.setTransform(1,0,0,1,0,0)}
+const roSg=new ResizeObserver(()=>{fitC(sgA,ga);if(!sgB.hidden)fitC(sgB,gb);if(!live)drawSg()});roSg.observe(sgA);roSg.observe(sgB);
+const cmap=v=>{v=Math.max(0,Math.min(1,v));return v<.5?[18+v*2*(255-18),18+v*2*(77-18),22+v*2*(46-22)]:[255,77+(v-.5)*2*(235-77),46+(v-.5)*2*(190-46)]};
+function showResult(on){sgB.hidden=!on;$('sgBt').hidden=!on;$('sgAt').textContent=on?'Original: lo que captó el micrófono, con el ruido de fondo como una niebla pareja.':'Espectrograma en vivo: el tiempo corre hacia la derecha, la frecuencia sube (escala logarítmica, 50 Hz a 12 kHz) y el color marca la intensidad. Los sonidos lejanos se ven como trazos tenues sobre la niebla del ruido.';if(on){fitC(sgB,gb)}}
+function paint(c,g,mag,r,sc){
+ const W=c.width,Hh=c.height;if(!W||!Hh)return null;const img=g.createImageData(W,Hh),fs=rec.fs,rows=Array.from({length:Hh},(_,y)=>Math.min(r.F-1,Math.round(logF(100*(1-y/Hh))/fs*r.N)));
+ for(let x=0;x<W;x++){const f=Math.min(r.nFr-1,Math.floor(x/W*r.nFr));for(let y=0;y<Hh;y++){const v=(20*Math.log10(mag[f*r.F+rows[y]]+1e-12)-sc[0])/(sc[1]-sc[0]),[R,G,B]=cmap(v),p=(y*W+x)*4;img.data[p]=R;img.data[p+1]=G;img.data[p+2]=B;img.data[p+3]=255}}
+ g.putImageData(img,0,0);return img;
+}
+function scaleOf(mag){const a=[];for(let i=0;i<mag.length;i+=11)a.push(20*Math.log10(mag[i]+1e-12));a.sort((p,q)=>p-q);const lo=a[Math.floor(a.length*.3)],hi=a[Math.floor(a.length*.999)];return[lo-3,Math.max(hi,lo+20)]}
+function drawSg(){if(!res||!rec)return;const sc=scaleOf(res.mag);imgA=paint(sgA,ga,res.mag,res,sc);imgB=paint(sgB,gb,res.omag,res,sc)}
+function sgTick(){
+ if(live&&an&&micStream){const W=sgA.width,Hh=sgA.height;if(W&&Hh){const d=new Uint8Array(an.frequencyBinCount);an.getByteFrequencyData(d);ga.drawImage(sgA,-2,0);const fs=actx.sampleRate;
+  for(let y=0;y<Hh;y++){const k=Math.min(d.length-1,Math.round(logF(100*(1-y/Hh))/(fs/2)*d.length)),[R,G,B]=cmap(d[k]/255);ga.fillStyle=`rgb(${R|0},${G|0},${B|0})`;ga.fillRect(W-2,y,2,1)}}}
+ else if(playing&&res){const c=playing.w==='o'?sgA:sgB,g=playing.w==='o'?ga:gb,img=playing.w==='o'?imgA:imgB;if(img){g.putImageData(img,0,0);const x=((actx.currentTime-playing.t0)%playing.dur)/playing.dur*c.width;g.fillStyle='#fff';g.fillRect(x,0,2*(devicePixelRatio||1),c.height)}}
+ requestAnimationFrame(sgTick);
+}
+
+function fit(c,x){const d=devicePixelRatio||1;c.width=c.clientWidth*d;c.height=c.clientHeight*d;x.setTransform(d,0,0,d,0,0)}
 
 /* ---------- Parábola ---------- */
 function par(){
@@ -448,8 +644,8 @@ function laser(){
  requestAnimationFrame(laser);
 }
 
-inputs();par();micParams();size();
-requestAnimationFrame(tick);requestAnimationFrame(micDraw);requestAnimationFrame(laser);
+inputs();par();manLabels();size();
+requestAnimationFrame(tick);requestAnimationFrame(sgTick);requestAnimationFrame(laser);
 }
 </script>
 </body>
