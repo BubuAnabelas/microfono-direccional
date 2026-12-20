@@ -1,63 +1,63 @@
 {
- "casos": 40,
- "entrenamiento": null,
- "validacion": 40,
- "configuraciones": 120,
+ "casos": 1000,
+ "entrenamiento": 300,
+ "validacion": 700,
+ "configuraciones": 100,
  "validacion_stoi": {
-  "sin_procesar": 0.4307,
-  "ajustes_anteriores": 0.4329,
-  "ajustes_nuevos": 0.4329,
-  "casos_que_mejoran": 0
+  "sin_procesar": 0.4081,
+  "ajustes_anteriores": 0.3715,
+  "ajustes_nuevos": 0.41,
+  "casos_que_mejoran": 618
  },
  "por_snr": {
   "a: menos de -6 dB": {
-   "casos": 11,
-   "crudo": 0.349,
-   "antes": 0.344,
-   "ahora": 0.344
+   "casos": 209,
+   "crudo": 0.326,
+   "antes": 0.262,
+   "ahora": 0.323
   },
   "b: -6 a 0 dB": {
-   "casos": 11,
-   "crudo": 0.405,
-   "antes": 0.405,
+   "casos": 247,
+   "crudo": 0.401,
+   "antes": 0.37,
    "ahora": 0.405
   },
   "c: 0 a 6 dB": {
-   "casos": 18,
-   "crudo": 0.496,
-   "antes": 0.505,
-   "ahora": 0.505
+   "casos": 244,
+   "crudo": 0.485,
+   "antes": 0.466,
+   "ahora": 0.49
   }
  },
  "por_rendija": {
   "con rendija": {
-   "casos": 31,
-   "crudo": 0.441,
-   "antes": 0.445,
-   "ahora": 0.445
+   "casos": 485,
+   "crudo": 0.41,
+   "antes": 0.374,
+   "ahora": 0.412
   },
   "sin rendija": {
-   "casos": 9,
-   "crudo": 0.394,
-   "antes": 0.391,
-   "ahora": 0.391
+   "casos": 215,
+   "crudo": 0.403,
+   "antes": 0.366,
+   "ahora": 0.405
   }
  },
  "mejores_ajustes": {
-  "beta": 1.24,
+  "beta": 1.243535118814907,
   "floorDb": 4,
-  "gateDb": 10,
-  "gateThr": 3.2,
+  "gateDb": 10.025691039778756,
+  "gateThr": 3.170815846216632,
   "hold": 21,
   "dd": 0.99,
-  "lamMul": 0.85,
+  "lamMul": 0.8501072845924645,
   "lo": [
-   200,
+   198,
    250
   ],
   "hi": [
-   4470,
-   4670
+   4474,
+   4674
   ],
   "eqMax": 10,
   "eqAuto": true,
