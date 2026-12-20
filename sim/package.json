@@ -1,0 +1,2 @@
+{"name":"microfono-direccional-sim","private":true,"type":"module",
+ "dependencies":{"@shiguredo/rnnoise-wasm":"2025.1.5","@ricky0123/vad-web":"0.0.31","onnxruntime-node":"1.31.1"}}

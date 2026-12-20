@@ -27,3 +27,7 @@ Con el celular apoyado en la puerta (simulado: capta la vibración y el ruido de
 node sim/puerta.mjs 1000 300 100      # búsqueda y validación, escribe sim/resultados.json
 node sim/puerta.mjs probar 1000 '["crudo",{}]' contacto
 ```
+
+## Comparación con redes neuronales y otros métodos
+
+`sim/comparar.mjs` prueba RNNoise, GTCRN, DTLN, Silero VAD, OM-LSA, un peine de armónicos y extensión de banda sobre los mismos casos simulados, con STOI y ESTOI. Resultados en [sim/comparacion.md](sim/comparacion.md). El modo "puerta" de la página usa ahora DTLN (modelos en `modelos/`, licencia MIT de Nils L. Westhausen) con onnxruntime-web, y OM-LSA si la red no carga.

@@ -1,0 +1,8 @@
+{"crudo":{"kind":"crudo"},
+ "dsp_actual":{"kind":"dsp"},
+ "omlsa":{"kind":"dsp","tune":{"rule":"omlsa","floorDb":12,"q":0.2,"dd":0.97}},
+ "omlsa+peine":{"kind":"dsp","tune":{"rule":"omlsa","floorDb":12,"q":0.2,"dd":0.97,"comb":0.4}},
+ "omlsa+peine_oraculo":{"kind":"dsp","oracle":true,"tune":{"rule":"omlsa","floorDb":12,"q":0.2,"dd":0.97,"comb":0.4}},
+ "rnnoise":{"kind":"rnn"},
+ "gtcrn":{"kind":"gtcrn"},
+ "dtln":{"kind":"dtln"}}

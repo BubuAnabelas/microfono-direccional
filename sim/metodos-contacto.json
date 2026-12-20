@@ -1,0 +1,4 @@
+{"crudo":{"kind":"crudo"},
+ "wiener_anterior":{"kind":"dsp","tune":{"rule":"wiener","floorDb":4,"dd":0.99}},
+ "omlsa":{"kind":"dsp"},
+ "dtln":{"kind":"dtln"}}

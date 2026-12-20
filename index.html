@@ -32,6 +32,7 @@ canvas{display:block;width:100%;border-radius:14px;background:var(--card);touch-
 .panel{background:var(--card);border-radius:14px;padding:16px}
 section.sky .panel{background:var(--bg)}
 label{display:block;font-weight:600;font-size:15px;margin:12px 0 2px}
+label.chk{display:flex;gap:10px;align-items:center;font-weight:400;min-height:44px}label.chk input{width:22px;height:22px;accent-color:var(--hot)}
 label output{float:right;font-weight:400;color:var(--mut)}
 input[type=range]{width:100%;height:44px;accent-color:var(--hot)}
 select,input[type=file]{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
@@ -138,6 +139,7 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <label for="preset">Qué querés escuchar</label>
 <select id="preset"><option value="voz">Voz al aire libre</option><option value="puerta">Voz detrás de una puerta o pared</option><option value="todo">Todos los sonidos (pájaros, máquinas…)</option></select>
 <p class="note" id="presetTip"></p>
+<label class="chk"><input type="checkbox" id="neural"> Limpieza con red neuronal (DTLN). Descarga unos 4 MB la primera vez y tarda unos segundos.</label>
 <div class="row">
 <button id="recBtn" class="go">● Grabar</button>
 <button id="monBtn" aria-pressed="false">Escuchar en vivo</button>
@@ -493,10 +495,17 @@ function directions(L,R,fs){
    Los valores de cada modo se ajustan con el simulador de sim/ (ver README). */
 const PRESETS={
  voz:{lo:[150,400],hi:[3000,5000],gate:true,nr:80,beta:1.12,floorDb:23.6,gateDb:19.2,gateThr:2.2,hold:14,dd:.95,lamMul:1.6,eqMax:0},
- puerta:{lo:[200,250],hi:[4470,4670],gate:true,nr:85,beta:1.24,floorDb:4,gateDb:10,gateThr:3.2,hold:21,dd:.99,lamMul:.85,eqMax:10,eqAuto:true},
+ puerta:{lo:[200,250],hi:[4470,4670],gate:true,nr:85,beta:1.24,floorDb:12,q:.2,rule:'omlsa',gateDb:10,gateThr:3.2,hold:21,dd:.97,lamMul:.85,eqMax:10,eqAuto:true},
  todo:{lo:[80,2000],hi:[2000,12000],gate:false,nr:60,beta:1.09,floorDb:19.2,gateDb:16.4,gateThr:2.2,hold:14,dd:.95,lamMul:1.6,eqMax:0}
 };
 // Espectro promedio de la voz (LTASS aproximado, dB relativos a 500 Hz)
+// Ganancia OM-LSA (Cohen 2001): estimador log-espectral modulado por la probabilidad de que haya voz
+const E1=v=>v<=1?-0.57721566-Math.log(v)+v*(0.99999193+v*(-0.24991055+v*(0.05519968+v*(-0.00976004+v*0.00107857)))):Math.exp(-v)/v*(v*v+2.334733*v+0.250621)/(v*v+3.330657*v+1.681534);
+function gainRule(xi,gam,floor,P){
+ if(P.rule!=='omlsa')return Math.max(floor,xi/(1+xi));
+ const v=Math.max(1e-6,gam*xi/(1+xi)),gl=Math.min(1,xi/(1+xi)*Math.exp(.5*E1(v))),q=P.q??.5,p=1/(1+q/(1-q)*(1+xi)*Math.exp(-v));
+ return Math.min(1,Math.pow(gl,p)*Math.pow(floor,1-p));
+}
 const ltass=f=>f<=125?-6:f<=250?-6+6*Math.log2(f/125):f<=500?0:-5.5*Math.log2(f/500);
 function stft(x,fs,opt){
  const P={...(PRESETS[opt.preset]||PRESETS.voz),...(opt.tune||{})},s=opt.nr/P.nr;
@@ -534,7 +543,7 @@ function stft(x,fs,opt){
  const T=new Float32Array(nFr*F),Gp=new Float32Array(F).fill(1),Yp=new Float32Array(F),outP=new Float64Array(F),gm=new Float64Array(F);let nA=0;
  for(let f=0;f<nFr;f++){
   for(let k=0;k<F;k++){
-   const m2=mag[f*F+k]**2,l=lam[k]*beta,gam=m2/l,xi=Math.max(.003,P.dd*Gp[k]*Gp[k]*Yp[k]/l+(1-P.dd)*Math.max(gam-1,0)),G=Math.max(floor,xi/(1+xi));
+   const m2=mag[f*F+k]**2,l=lam[k]*beta,gam=m2/l,xi=Math.max(.003,P.dd*Gp[k]*Gp[k]*Yp[k]/l+(1-P.dd)*Math.max(gam-1,0)),G=gainRule(xi,gam,floor,P);
    Gp[k]=G;Yp[k]=m2;T[f*F+k]=G*band[k]*gate[f];
    if(act[f]){outP[k]+=m2*G*G;gm[k]+=G}
   }
@@ -567,6 +576,35 @@ function loud(y,fs,extraDb,act,H){
  for(let i=0;i<y.length;i++){const v=y[i]*lin,a=Math.abs(v);env=a>env?a:env*rel;out[i]=env>.9?v*.9/env:v}
  return{out,g};
 }
+/* Limpieza con red neuronal DTLN (Westhausen y Meyer 2020, licencia MIT), con onnxruntime-web.
+   En 1000 casos simulados de voz detrás de una puerta fue lo que más mejoró la inteligibilidad (ver sim/). */
+const ORT='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
+let dtlnS=null;
+async function loadDtln(){
+ if(dtlnS)return dtlnS;
+ if(!window.ort)await new Promise((ok,ko)=>{const s=document.createElement('script');s.src=ORT+'ort.wasm.min.js';s.onload=ok;s.onerror=ko;document.head.append(s)});
+ ort.env.wasm.wasmPaths=window.ORT_PATH||ORT;ort.env.wasm.numThreads=1;
+ const [a,b]=await Promise.all(['modelos/dtln_1.onnx','modelos/dtln_2.onnx'].map(u=>ort.InferenceSession.create(u,{executionProviders:['wasm']})));
+ return dtlnS={a,b};
+}
+async function resample(x,from,to){
+ if(from===to)return x;const oc=new OfflineAudioContext(1,Math.ceil(x.length*to/from),to),b=oc.createBuffer(1,x.length,from);
+ b.getChannelData(0).set(x);const s=oc.createBufferSource();s.buffer=b;s.connect(oc.destination);s.start();return (await oc.startRendering()).getChannelData(0);
+}
+async function dtln(S,x,onProg){
+ const N=512,Sh=128,y=new Float32Array(x.length+N),inb=new Float32Array(N),outb=new Float32Array(N),re=new Float64Array(N),im=new Float64Array(N),T=(a,sh)=>new ort.Tensor('float32',a,sh);
+ let s1=T(new Float32Array(512),[1,2,128,2]),s2=T(new Float32Array(512),[1,2,128,2]),blk=0;
+ for(let o=0;o+Sh<=x.length;o+=Sh){
+  inb.copyWithin(0,Sh);inb.set(x.subarray(o,o+Sh),N-Sh);for(let i=0;i<N;i++){re[i]=inb[i];im[i]=0}fft(re,im);
+  const mag=new Float32Array(257);for(let k=0;k<257;k++)mag[k]=Math.hypot(re[k],im[k]);
+  const r1=await S.a.run({input_2:T(mag,[1,1,257]),input_3:s1});s1=r1.tf_op_layer_stack_2;const mk=r1.activation_2.data;
+  for(let k=0;k<257;k++){re[k]*=mk[k];im[k]*=mk[k];if(k&&k<256){re[N-k]=re[k];im[N-k]=-im[k]}}fft(re,im,true);
+  const r2=await S.b.run({input_4:T(Float32Array.from(re),[1,1,512]),input_5:s2});s2=r2.tf_op_layer_stack_5;const ob=r2.conv1d_3.data;
+  outb.copyWithin(0,Sh);outb.fill(0,N-Sh);for(let i=0;i<N;i++)outb[i]+=ob[i];y.set(outb.subarray(0,Sh),o);
+  if(++blk%250===0){onProg&&onProg(o/x.length);await sleep(0)}
+ }
+ return y.subarray(N-Sh,N-Sh+x.length);
+}
 function mkBuf(x,fs){const b=getCtx().createBuffer(1,x.length,fs);b.getChannelData(0).set(x);return b}
 async function processRec(opt){
  if(!rec)return;stopPlay();say('');$('calOut').dataset.busy='1';
@@ -577,13 +615,20 @@ async function processRec(opt){
   const src=rec.dirs[rec.focus||0];
   if(src){const d=-src.k;x=new Float32Array(L.length);for(let i=0;i<L.length;i++)x[i]=.5*(L[i]+(R[i+d]??0))}
  }
- const r=stft(x,fs,opt),lo2=loud(r.y,fs,opt.extra||0,r.act,r.H);
+ let neural=false;
+ if($('neural').checked){
+  try{$('recT').textContent='Cargando la red neuronal…';const S=await loadDtln(),x16=await resample(x,fs,16000);
+   const y16=await dtln(S,x16,p=>$('recT').textContent='Limpiando con red neuronal… '+Math.round(p*100)+'%');
+   const up=await resample(y16,16000,fs),z=new Float32Array(x.length);z.set(up.subarray(0,x.length));x=z;neural=true}
+  catch(e){say('No pude usar la red neuronal ('+(e&&e.message||'sin conexión')+'). Uso solo el filtro clásico.')}
+ }
+ const r=stft(x,fs,neural?{...opt,auto:true,tune:{rule:'wiener',floorDb:0,gateDb:0,eqMax:0,eqFixed:0,lo:[80,80],hi:[7900,7900]}}:opt),lo2=loud(r.y,fs,opt.extra||0,r.act,r.H);
  res={...r,gain:lo2.g,nr:opt.nr};bufO=mkBuf(L,fs);bufP=mkBuf(lo2.out,fs);
  if(opt.auto){$('lo').value=toV(r.lo);$('hi').value=toV(r.hi);$('nr').value=opt.nr;$('gain').value=0;manLabels()}
  const sp=(cal&&cal.spacing)||.14;
  if(rec.stereo&&rec.dirs&&!rec.geo){rec.geo=1;rec.dirs.forEach(d=>geoDir(d,fs,sp));remember(rec)}
  const ang=k=>{const d=rec.dirs.find(x=>x.k===k);return d?d.phi+'° de la '+(cal&&cal.bottom?'punta':'línea')+(d.bear?' → '+d.bear.map(b=>card(b.b)+(b.ok?' ★':'')).join(' o '):''):''};
- const rows=[['Banda útil',fmtF(r.lo)+' a '+fmtF(r.hi),Math.min(100,(toV(r.hi)-toV(r.lo)))],['Ruido de fondo','−'+Math.max(0,r.noiseDrop).toFixed(0)+' dB',Math.min(100,r.noiseDrop*2.5)],['Voz detectada',Math.round(r.speech*100)+'% del tiempo',Math.round(r.speech*100)],['Amplificación','+'+lo2.g.toFixed(0)+' dB',Math.min(100,lo2.g*2.2)]];
+ const rows=[['Banda útil',fmtF(r.lo)+' a '+fmtF(r.hi),Math.min(100,(toV(r.hi)-toV(r.lo)))],(neural?['Limpieza','red neuronal DTLN',100]:['Ruido de fondo','−'+Math.max(0,r.noiseDrop).toFixed(0)+' dB',Math.min(100,r.noiseDrop*2.5)]),['Voz detectada',Math.round(r.speech*100)+'% del tiempo',Math.round(r.speech*100)],['Amplificación','+'+lo2.g.toFixed(0)+' dB',Math.min(100,lo2.g*2.2)]];
  if(rec.stereo&&rec.dirs.length)rows.push(['Dirección',ang(rec.dirs[rec.focus||0].k),Math.round(rec.dirs[rec.focus||0].w*100)]);
  else rows.push(['Dirección','1 canal: sin dato',0]);
  $('autoOut').innerHTML='<h3 style="margin:14px 0 4px">'+(opt.auto?'Ajustes automáticos':'Ajustes manuales')+'</h3>'+rows.map(([a,b,p])=>`<div class="bar"><span>${a}</span><span class="track"><i style="width:${Math.max(2,p)}%"></i></span><b>${b}</b></div>`).join('');
@@ -595,9 +640,10 @@ const preset=()=>$('preset').value,autoOpt=()=>({auto:true,preset:preset(),nr:PR
 const manOpt=()=>({auto:false,preset:preset(),lo:logF(+$('lo').value),hi:logF(+$('hi').value),nr:+$('nr').value,extra:+$('gain').value});
 function manLabels(){$('loO').textContent=fmtF(logF(+$('lo').value));$('hiO').textContent=fmtF(logF(+$('hi').value));$('nrO').textContent=$('nr').value+'%';$('gainO').textContent=(+$('gain').value>=0?'+':'')+$('gain').value+' dB';updMon()}
 ['lo','hi','nr','gain'].forEach(id=>$(id).addEventListener('input',manLabels));
-const tips={voz:'Filtra la banda de la voz, saca el ruido parejo y baja el ambiente entre palabras.',puerta:'Lo que más ayuda es físico: apoyá la parte de abajo del celular (donde está el micrófono) contra la puerta, o poné un vaso con la boca contra la puerta y el celular en el fondo. En 1000 casos simulados eso subió la inteligibilidad de 0,41 a 0,77 (escala 0 a 1), mucho más que cualquier filtro. Este modo filtra suave a propósito: limpiar más fuerte borra partes de la voz. Si preferís menos ruido, subí la reducción en Ajustes manuales.',todo:'Deja pasar todas las frecuencias y no corta entre sonidos.'};
-$('preset').addEventListener('change',()=>{$('presetTip').textContent=tips[preset()];if(rec)processRec(autoOpt())});
+const tips={voz:'Filtra la banda de la voz, saca el ruido parejo y baja el ambiente entre palabras.',puerta:'Lo que más ayuda es físico: apoyá la parte de abajo del celular (donde está el micrófono) contra la puerta, o poné un vaso con la boca contra la puerta y el celular en el fondo. En 1000 casos simulados eso duplicó la inteligibilidad, mucho más que cualquier filtro. Para el audio, este modo usa la red neuronal DTLN (la que mejor funcionó en la simulación) y, si no carga, un filtro OM-LSA.',todo:'Deja pasar todas las frecuencias y no corta entre sonidos.'};
+$('preset').addEventListener('change',()=>{$('neural').checked=preset()==='puerta';$('presetTip').textContent=tips[preset()];if(rec)processRec(autoOpt())});
 $('presetTip').textContent=tips.voz;
+$('neural').addEventListener('change',()=>{if(rec)processRec($('man').open?manOpt():autoOpt())});
 $('applyMan').onclick=()=>processRec(manOpt());
 $('autoAgain').onclick=()=>processRec(autoOpt());
 $('srcOut').addEventListener('click',e=>{const b=e.target.closest('[data-src]');if(!b)return;rec.focus=+b.dataset.src;processRec($('man').open?manOpt():autoOpt())});

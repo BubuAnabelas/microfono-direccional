@@ -13,20 +13,21 @@ const here=dirname(fileURLToPath(import.meta.url));
 const FS=48000,DUR=3.5;
 
 /* ---------- Código de procesamiento tomado de la página ---------- */
-function loadPage(){
+export function loadPage(){
  const html=readFileSync(join(here,'..','index.html'),'utf8');
  const js=html.match(/<script>([\s\S]*?)<\/script>/g).pop().replace(/<\/?script>/g,'');
  const grab=name=>{const i=js.indexOf(name);if(i<0)throw new Error('falta '+name);let d=0;for(let k=js.indexOf('{',i);k<js.length;k++){if(js[k]=='{')d++;else if(js[k]=='}'&&!--d)return js.slice(i,k+1)}};
- const src='const C=343;const fftTw={};'+grab('function fft(')+'\nconst hann=N=>Float64Array.from({length:N},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/N));\n'+grab('const PRESETS')+';\n'+grab('const ltass')+';\n'+grab('function stft(')+'\nreturn {fft,stft,PRESETS};';
+ const src='const C=343;const fftTw={};'+grab('function fft(')+'\nconst hann=N=>Float64Array.from({length:N},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/N));\n'+grab('const PRESETS')+';\n'+js.slice(js.indexOf('const E1'),js.indexOf('\n',js.indexOf('const E1')))+'\n'+grab('function gainRule(')+'\n'+grab('const ltass')+';\n'+grab('function stft(')+'\nreturn {fft,stft,PRESETS};';
  return new Function(src)();
 }
 
 /* ---------- Utilidades de señal ---------- */
-const rngOf=seed=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-function biquad(x,type,f,q=.707,fs=FS){const w=2*Math.PI*f/fs,al=Math.sin(w)/(2*q),c=Math.cos(w);let b0,b1,b2;const a0=1+al,a1=-2*c,a2=1-al;
+export const rngOf=seed=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+export function biquad(x,type,f,q=.707,fs=FS){const w=2*Math.PI*f/fs,al=Math.sin(w)/(2*q),c=Math.cos(w);let b0,b1,b2;const a0=1+al,a1=-2*c,a2=1-al;
+ if(type=='pk'){const A=10**(q/40),al2=Math.sin(w)/2.8;b0=1+al2*A;b1=-2*c;b2=1-al2*A;const A0=1+al2/A,A1=-2*c,A2=1-al2/A,y=new Float32Array(x.length);let x1=0,x2=0,y1=0,y2=0;for(let i=0;i<x.length;i++){const v=(b0*x[i]+b1*x1+b2*x2-A1*y1-A2*y2)/A0;x2=x1;x1=x[i];y2=y1;y1=v;y[i]=v}return y} // q = ganancia en dB
  if(type=='lp'){b0=(1-c)/2;b1=1-c;b2=b0}else if(type=='hp'){b0=(1+c)/2;b1=-(1+c);b2=b0}else{b0=al;b1=0;b2=-al}
  const y=new Float32Array(x.length);let x1=0,x2=0,y1=0,y2=0;for(let i=0;i<x.length;i++){const v=(b0*x[i]+b1*x1+b2*x2-a1*y1-a2*y2)/a0;x2=x1;x1=x[i];y2=y1;y1=v;y[i]=v}return y}
-function onePoleLP(x,f){const a=Math.exp(-2*Math.PI*f/FS),y=new Float32Array(x.length);let s=0;for(let i=0;i<x.length;i++){s=(1-a)*x[i]+a*s;y[i]=s}return y}
+export function onePoleLP(x,f){const a=Math.exp(-2*Math.PI*f/FS),y=new Float32Array(x.length);let s=0;for(let i=0;i<x.length;i++){s=(1-a)*x[i]+a*s;y[i]=s}return y}
 const pow=x=>{let s=0;for(const v of x)s+=v*v;return s/x.length};
 function convolve(fft,x,h){let n=1;while(n<x.length+h.length)n<<=1;const ar=new Float64Array(n),ai=new Float64Array(n),br=new Float64Array(n),bi=new Float64Array(n);ar.set(x);br.set(h);fft(ar,ai);fft(br,bi);
  for(let i=0;i<n;i++){const r=ar[i]*br[i]-ai[i]*bi[i],m=ar[i]*bi[i]+ai[i]*br[i];ar[i]=r;ai[i]=m}fft(ar,ai,true);return Float32Array.from(ar.subarray(0,x.length))}
@@ -56,11 +57,13 @@ function voice(r,n){
 }
 
 /* ---------- Escenario: puerta, habitación, ruidos y micrófono ---------- */
-function makeCase(fft,seed,contacto){
+export function makeCase(fft,seed,contacto){
  const r=rngOf(seed),n=Math.floor(DUR*FS),clean=voice(r,n),meta={seed};
  // puerta: ley de masa (pasa bajos de 1er orden) + rendija (fuga de agudos)
  meta.fc=150+r()*350;meta.doorDb=-(20+r()*15);meta.gapDb=r()<.3?-99:-(28+r()*20);
  let door=onePoleLP(clean,meta.fc);if(r()<.5)door=onePoleLP(door,1500+r()*2500);
+ // caída de coincidencia: cerca de 1,5-4 kHz la placa deja pasar más sonido
+ meta.coin=1500+r()*2500;meta.coinDb=6+r()*8;door=biquad(door,'pk',meta.coin,meta.coinDb);
  const gap=biquad(clean,'hp',400+r()*800),gd=10**(meta.doorDb/20)*Math.sqrt(pow(clean)/(pow(door)||1)),gg=10**(meta.gapDb/20);
  let rx=new Float32Array(n);for(let i=0;i<n;i++)rx[i]=door[i]*gd+gap[i]*gg;
  // reverberación del lado del celular
@@ -80,11 +83,11 @@ function makeCase(fft,seed,contacto){
  const xm=biquad(biquad(x,'hp',100),'hp',100);let pk=0;for(const v of xm)pk=Math.max(pk,Math.abs(v));for(let i=0;i<n;i++)xm[i]*=.3/(pk||1);
  return{x:xm,ref:down3(clean),meta};
 }
-function down3(x){const y=biquad(biquad(x,'lp',6500),'lp',6500),o=new Float32Array(Math.floor(x.length/3));for(let i=0;i<o.length;i++)o[i]=y[i*3];return o}
+export function down3(x){const y=biquad(biquad(x,'lp',6500),'lp',6500),o=new Float32Array(Math.floor(x.length/3));for(let i=0;i<o.length;i++)o[i]=y[i*3];return o}
 
 /* ---------- Métrica de inteligibilidad tipo STOI (Taal et al. 2011), a 16 kHz ---------- */
 let stoiPre=null;
-function stoi(fft,ref,deg){
+export function stoi(fft,ref,deg){
  const fs=16000,N=512,H=256,J=30,F=N/2+1,w=Float64Array.from({length:N},(_,i)=>.5-.5*Math.cos(2*Math.PI*(i+1)/(N+1)));
  if(!stoiPre){stoiPre=[];for(let b=0;b<15;b++){const cf=150*2**(b/3),lo=Math.round(cf*2**(-1/6)/fs*N),hi=Math.min(F-1,Math.round(cf*2**(1/6)/fs*N));stoiPre.push([lo,hi])}}
  const nF=Math.floor((ref.length-N)/H)+1,E=new Float64Array(nF),re=new Float64Array(N),im=new Float64Array(N);
@@ -100,8 +103,28 @@ function stoi(fft,ref,deg){
  return cnt?sum/cnt:0;
 }
 
+
+/* ---------- ESTOI (Jensen y Taal 2016): como STOI pero también normaliza entre bandas ---------- */
+export function estoi(fft,ref,deg){
+ const fs=16000,N=512,H=256,J=30,F=N/2+1,w=Float64Array.from({length:N},(_,i)=>.5-.5*Math.cos(2*Math.PI*(i+1)/(N+1)));
+ if(!stoiPre){stoi(fft,ref.subarray(0,4096),deg.subarray(0,4096))}
+ const nF=Math.floor((ref.length-N)/H)+1,E=new Float64Array(nF),re=new Float64Array(N),im=new Float64Array(N);
+ for(let f=0;f<nF;f++){let e=0;for(let i=0;i<N;i++)e+=(ref[f*H+i]*w[i])**2;E[f]=10*Math.log10(e+1e-20)}
+ const mx=Math.max(...E),keep=[];for(let f=0;f<nF;f++)if(E[f]>mx-40)keep.push(f);
+ const bands=(sig)=>keep.map(f=>{for(let i=0;i<N;i++){re[i]=sig[f*H+i]*w[i];im[i]=0}fft(re,im);return stoiPre.map(([a,b])=>{let s=0;for(let k=a;k<=b;k++)s+=re[k]*re[k]+im[k]*im[k];return Math.sqrt(s)})});
+ const X=bands(ref),Y=bands(deg),B=15;let sum=0,cnt=0;
+ const norm=(M)=>{ // M: J x B -> filas (bandas) y columnas (cuadros) normalizadas
+  const out=M.map(r=>r.slice());
+  for(let b=0;b<B;b++){let m=0;for(let j=0;j<out.length;j++)m+=out[j][b];m/=out.length;let n=0;for(let j=0;j<out.length;j++){out[j][b]-=m;n+=out[j][b]**2}n=Math.sqrt(n)||1e-20;for(let j=0;j<out.length;j++)out[j][b]/=n}
+  for(let j=0;j<out.length;j++){let m=0;for(let b=0;b<B;b++)m+=out[j][b];m/=B;let n=0;for(let b=0;b<B;b++){out[j][b]-=m;n+=out[j][b]**2}n=Math.sqrt(n)||1e-20;for(let b=0;b<B;b++)out[j][b]/=n}
+  return out};
+ for(let m=J;m<=X.length;m++){const xs=norm(X.slice(m-J,m)),ys=norm(Y.slice(m-J,m));let d=0;for(let j=0;j<J;j++)for(let b=0;b<B;b++)d+=xs[j][b]*ys[j][b];sum+=d/J;cnt++}
+ return cnt?sum/cnt:0;
+}
+
 /* ---------- Trabajadores ---------- */
-if(!isMainThread){
+const esPrincipal=process.argv[1]===fileURLToPath(import.meta.url);
+if(!isMainThread&&workerData&&workerData.sim){
  const page=loadPage(),cases=workerData.seeds.map(s=>makeCase(page.fft,s,workerData.contacto));
  parentPort.on('message',({id,cfg})=>{
   const out=cases.map(c=>{
@@ -110,14 +133,14 @@ if(!isMainThread){
   parentPort.postMessage({id,out,meta:cases.map(c=>c.meta)});
  });
  parentPort.postMessage({ready:true});
-}else{
+}else if(isMainThread&&esPrincipal){
  if(process.argv[2]==='probar'){const n=+process.argv[3],cfgs=JSON.parse(process.argv[4]),nW=cpus().length,seeds=Array.from({length:n},(_,i)=>1000+i);
-  const ws=await Promise.all(Array.from({length:nW},(_,w)=>{const wk=new Worker(fileURLToPath(import.meta.url),{workerData:{seeds:seeds.filter((_,i)=>i%nW===w),contacto:process.argv[5]==='contacto'}});return new Promise(res=>wk.once('message',()=>res(wk)))}));
+  const ws=await Promise.all(Array.from({length:nW},(_,w)=>{const wk=new Worker(fileURLToPath(import.meta.url),{workerData:{sim:1,seeds:seeds.filter((_,i)=>i%nW===w),contacto:process.argv[5]==='contacto'}});return new Promise(res=>wk.once('message',()=>res(wk)))}));
   let id=0;for(const cfg of cfgs){const j=++id;const parts=await Promise.all(ws.map(w=>new Promise(res=>{const h=m=>{if(m.id===j){w.off('message',h);res(m)}};w.on('message',h);w.postMessage({id:j,cfg})})));const v=parts.flatMap(p=>p.out);console.log((v.reduce((a,b)=>a+b)/v.length).toFixed(4),JSON.stringify(cfg))}
   ws.forEach(w=>w.terminate());process.exit(0)}
  const total=+(process.argv[2]||1000),train=+(process.argv[3]||300),tries=+(process.argv[4]||120),nW=Math.max(1,cpus().length);
  const seeds=Array.from({length:total},(_,i)=>1000+i),trainSeeds=seeds.slice(0,train),testSeeds=seeds.slice(train);
- const pool=(list)=>Array.from({length:nW},(_,w)=>{const wk=new Worker(fileURLToPath(import.meta.url),{workerData:{seeds:list.filter((_,i)=>i%nW===w)}});return new Promise(res=>wk.once('message',()=>res(wk)))});
+ const pool=(list)=>Array.from({length:nW},(_,w)=>{const wk=new Worker(fileURLToPath(import.meta.url),{workerData:{sim:1,seeds:list.filter((_,i)=>i%nW===w)}});return new Promise(res=>wk.once('message',()=>res(wk)))});
  let jid=0;
  const evalOn=async(ws,cfg)=>{const id=++jid;const parts=await Promise.all(ws.map(w=>new Promise(res=>{const h=m=>{if(m.id===id){w.off('message',h);res(m)}};w.on('message',h);w.postMessage({id,cfg})})));
   const vals=parts.flatMap(p=>p.out),meta=parts.flatMap(p=>p.meta);return{mean:vals.reduce((a,b)=>a+b,0)/vals.length,vals,meta}};
