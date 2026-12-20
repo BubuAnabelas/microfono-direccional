@@ -157,7 +157,8 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 </div>
 <div class="row">
 <button id="toSim" disabled>Usar en el simulador</button>
-<button id="dlBtn" disabled>Descargar WAV</button>
+<button id="dlBtn" disabled>Descargar procesado</button>
+<button id="dlO" disabled>Descargar original</button>
 </div>
 <div class="bars" id="autoOut"></div>
 <div id="srcOut"></div>
@@ -633,15 +634,15 @@ async function processRec(opt){
  else rows.push(['Dirección','1 canal: sin dato',0]);
  $('autoOut').innerHTML='<h3 style="margin:14px 0 4px">'+(opt.auto?'Ajustes automáticos':'Ajustes manuales')+'</h3>'+rows.map(([a,b,p])=>`<div class="bar"><span>${a}</span><span class="track"><i style="width:${Math.max(2,p)}%"></i></span><b>${b}</b></div>`).join('');
  $('srcOut').innerHTML=rec.stereo&&rec.dirs.length>1?'<p class="note" style="margin-top:12px">Fuentes detectadas. Tocá una para apuntar el haz hacia ella:</p><div class="row">'+rec.dirs.map((s,i)=>`<button data-src="${i}" aria-pressed="${i===(rec.focus||0)}">${String.fromCharCode(65+i)}: ${ang(s.k)} · ${Math.round(s.w*100)}%</button>`).join('')+'</div>':'';
- ['playO','playP','toSim','dlBtn'].forEach(id=>$(id).disabled=false);
+ ['playO','playP','toSim','dlBtn','dlO'].forEach(id=>$(id).disabled=false);
  $('recT').textContent=prevTxt;live=false;showResult(true);drawSg();
 }
 const preset=()=>$('preset').value,autoOpt=()=>({auto:true,preset:preset(),nr:PRESETS[preset()].nr,extra:0});
 const manOpt=()=>({auto:false,preset:preset(),lo:logF(+$('lo').value),hi:logF(+$('hi').value),nr:+$('nr').value,extra:+$('gain').value});
 function manLabels(){$('loO').textContent=fmtF(logF(+$('lo').value));$('hiO').textContent=fmtF(logF(+$('hi').value));$('nrO').textContent=$('nr').value+'%';$('gainO').textContent=(+$('gain').value>=0?'+':'')+$('gain').value+' dB';updMon()}
 ['lo','hi','nr','gain'].forEach(id=>$(id).addEventListener('input',manLabels));
-const tips={voz:'Filtra la banda de la voz, saca el ruido parejo y baja el ambiente entre palabras.',puerta:'Lo que más ayuda es físico: apoyá la parte de abajo del celular (donde está el micrófono) contra la puerta, o poné un vaso con la boca contra la puerta y el celular en el fondo. En 1000 casos simulados eso duplicó la inteligibilidad, mucho más que cualquier filtro. Para el audio, este modo usa la red neuronal DTLN (la que mejor funcionó en la simulación) y, si no carga, un filtro OM-LSA.',todo:'Deja pasar todas las frecuencias y no corta entre sonidos.'};
-$('preset').addEventListener('change',()=>{$('neural').checked=preset()==='puerta';$('presetTip').textContent=tips[preset()];if(rec)processRec(autoOpt())});
+const tips={voz:'Filtra la banda de la voz, saca el ruido parejo y baja el ambiente entre palabras.',puerta:'Lo que más ayuda es físico: apoyá la parte de abajo del celular (donde está el micrófono) contra la puerta, o poné un vaso con la boca contra la puerta y el celular en el fondo. En 1000 casos simulados eso duplicó la inteligibilidad, mucho más que cualquier filtro. Para el audio usa el filtro OM-LSA. La red neuronal DTLN ganó en la simulación pero en pruebas reales sonó peor, así que queda como opción.',todo:'Deja pasar todas las frecuencias y no corta entre sonidos.'};
+$('preset').addEventListener('change',()=>{$('presetTip').textContent=tips[preset()];if(rec)processRec(autoOpt())});
 $('presetTip').textContent=tips.voz;
 $('neural').addEventListener('change',()=>{if(rec)processRec($('man').open?manOpt():autoOpt())});
 $('applyMan').onclick=()=>processRec(manOpt());
@@ -755,9 +756,11 @@ async function play(w){
 }
 $('playO').onclick=()=>play('o');$('playP').onclick=()=>play('p');
 $('toSim').onclick=()=>{if(!bufP)return;userBuf=bufP;srcs[0].name='Tu grabación';srcs[0].f=Math.round(Math.sqrt(res.lo*res.hi));if(st.playing){stopSim();buildSim()}draw();document.getElementById('sim').scrollIntoView({behavior:'smooth'})};
-function wav(buf){const d=buf.getChannelData(0),n=d.length,ab=new ArrayBuffer(44+n*2),v=new DataView(ab),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
- w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,buf.sampleRate,true);v.setUint32(28,buf.sampleRate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
- for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,d[i]))*32767,true);return new Blob([ab],{type:'audio/wav'})}
+function wav(buf){const C2=buf.numberOfChannels,ch=[...Array(C2)].map((_,c)=>buf.getChannelData(c)),n=ch[0].length,ab=new ArrayBuffer(44+n*2*C2),v=new DataView(ab),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+n*2*C2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,C2,true);v.setUint32(24,buf.sampleRate,true);v.setUint32(28,buf.sampleRate*2*C2,true);v.setUint16(32,2*C2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2*C2,true);
+ for(let i=0,o=44;i<n;i++)for(let c=0;c<C2;c++,o+=2)v.setInt16(o,Math.max(-1,Math.min(1,ch[c][i]))*32767,true);return new Blob([ab],{type:'audio/wav'})}
+const save=(b,n)=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(wav(b));a.download=n;document.body.append(a);a.click();a.remove()}catch(e){say('Este visor no permite descargas. Abrí la página desde su link propio.')}};
+$('dlO').onclick=()=>{if(!rec)return;const b=getCtx().createBuffer(rec.stereo?2:1,rec.L.length,rec.fs);b.getChannelData(0).set(rec.L);if(rec.stereo)b.getChannelData(1).set(rec.R);save(b,'grabacion-original.wav')};
 $('dlBtn').onclick=()=>{if(!bufP)return;try{const a=document.createElement('a');a.href=URL.createObjectURL(wav(bufP));a.download='grabacion-procesada.wav';document.body.append(a);a.click();a.remove()}catch(e){say('Este visor no permite descargas. Abrí la página desde su link propio.')}};
 
 /* Escuchar en vivo (con auriculares) */
