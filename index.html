@@ -51,6 +51,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 ol li{margin:.35em 0}
 .big{font-size:clamp(30px,5vw,44px);font-weight:800;color:var(--hot);line-height:1}
 .sg{aspect-ratio:2/1;background:#121216}
+#comp{aspect-ratio:1/1;max-width:440px;margin:18px auto 0}
+.hold{display:grid;grid-template-columns:100px minmax(0,1fr);gap:12px;align-items:start}.hold svg{width:100px;color:var(--ink)}.hold ul{margin:0;padding-left:18px;font-size:15px}.hold li{margin:.3em 0}
 button:disabled{opacity:.4;cursor:default}
 details{margin-top:14px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 #laser{aspect-ratio:2/1}
@@ -110,10 +112,28 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <p class="note" id="sgAt">Espectrograma en vivo: el tiempo corre hacia la derecha, la frecuencia sube (escala logarítmica, 50 Hz a 12 kHz) y el color marca la intensidad. Los sonidos lejanos se ven como trazos tenues sobre la niebla del ruido.</p>
 <canvas id="sgB" class="sg" aria-label="Espectrograma de la grabación procesada" hidden></canvas>
 <p class="note" id="sgBt" hidden>Procesado: el ruido de fondo se aclara y queda solo la banda útil, amplificada.</p>
+<canvas id="comp" aria-label="Brújula con la orientación del celular y las direcciones de los sonidos detectados"></canvas>
+<p class="note" id="compT">Brújula: con el sensor activo, el norte queda arriba. El celular gira con vos y los sonidos detectados aparecen como flechas. Las huecas son las dos respuestas posibles en espejo; las llenas, confirmadas.</p>
 </div>
 <div class="panel">
 <h2>Escuchar a distancia</h2>
 <p>Grabá con el celular y la app se ajusta sola: mide tu micrófono con un tono agudo, encuentra la banda donde están los sonidos, saca el ruido de fondo, amplifica y, si tu celular da dos micrófonos reales, apunta hacia la fuente más fuerte.</p>
+<h3>0. Cómo sostener el celular</h3>
+<div class="hold">
+<svg viewBox="0 0 130 200" role="img" aria-label="Celular con un micrófono arriba y otro abajo, unidos por una línea: la app mide el ángulo respecto de esa línea">
+<line x1="60" y1="0" x2="60" y2="200" stroke="#ff4d2e" stroke-width="2" stroke-dasharray="5 5"/>
+<rect x="30" y="24" width="60" height="152" rx="12" fill="none" stroke="currentColor" stroke-width="4"/>
+<circle cx="60" cy="34" r="5" fill="#ff4d2e"/><circle cx="60" cy="166" r="5" fill="#ff4d2e"/>
+<text x="72" y="16" font-size="15" fill="currentColor">mic</text><text x="72" y="40" font-size="15" fill="currentColor">arriba</text>
+<text x="72" y="170" font-size="15" fill="currentColor">mic</text><text x="72" y="194" font-size="15" fill="currentColor">abajo</text>
+</svg>
+<ul>
+<li><b>Para ubicar sonidos:</b> celular acostado, pantalla hacia arriba y quieto. La app mide el ángulo entre cada sonido y la línea que une los dos micrófonos.</li>
+<li><b>Dos respuestas en espejo:</b> con dos micrófonos el sonido puede venir de cualquiera de los dos lados de esa línea. Girá el celular unos 90° y grabá de nuevo: la dirección que se repite queda confirmada con ★.</li>
+<li><b>Para escuchar mejor una fuente:</b> apuntá la punta del celular hacia ella.</li>
+</ul>
+</div>
+<div class="row"><button id="oriBtn">🧭 Activar brújula</button><span id="oriTxt" class="note">Brújula apagada.</span></div>
 <h3>1. Grabar</h3>
 <div class="row">
 <button id="recBtn" class="go">● Grabar</button>
@@ -429,11 +449,11 @@ async function calibrate(){
  const stereo=isStereo(L,R),noise=rmsDb(L.subarray(0,Math.floor(fs*.25)));
  let spacing=.14,dt=0;
  if(ok&&stereo){dt=ok.b.lag-ok.a.lag;if(Math.abs(dt)>.5)spacing=Math.min(.3,Math.max(.02,Math.abs(dt)/fs*C))}
- cal={stereo,spacing,noise,fs,heard:!!ok,hf:ok&&ok.hf};
+ cal={stereo,spacing,noise,fs,heard:!!ok,hf:ok&&ok.hf,bottom:ok&&stereo&&Math.abs(dt)>.5?(dt>0?'L':'R'):null};
  const lines=[
   ok?'Tono '+ok.lab+' detectado con claridad (señal/ruido ×'+Math.round(ok.a.snr)+').':'No escuché el tono de calibración: subí el volumen del celular. Sigo igual con valores típicos.',
   stereo?'Micrófonos: 2 reales'+(ok&&Math.abs(dt)>.5?', separados unos '+Math.round(spacing*100)+' cm (medido por la diferencia de llegada del tono).':', separación supuesta 14 cm.'):'Micrófonos: tu navegador entrega 1 solo canal, así que la dirección no se puede calcular con electrónica. Usá la parábola.',
-  'Ruido de fondo: '+noise.toFixed(0)+' dBFS'+(ok&&ok.hf?'. Tu micrófono capta hasta 19 kHz.':'.')
+  (cal.bottom?'El micrófono de abajo (el más cercano al parlante) es el canal '+(cal.bottom==='L'?'izquierdo':'derecho')+'. ':'')+'Ruido de fondo: '+noise.toFixed(0)+' dBFS'+(ok&&ok.hf?'. Tu micrófono capta hasta 19 kHz.':'.')
  ];
  $('calOut').innerHTML=lines.map(l=>'<p style="margin:.3em 0">'+l+'</p>').join('');
  return true;
@@ -515,7 +535,9 @@ async function processRec(opt){
  const r=stft(x,fs,opt),lo2=loud(r.y,fs,opt.extra||0);
  res={...r,gain:lo2.g,nr:opt.nr};bufO=mkBuf(L,fs);bufP=mkBuf(lo2.out,fs);
  if(opt.auto){$('lo').value=toV(r.lo);$('hi').value=toV(r.hi);$('nr').value=opt.nr;$('gain').value=0;manLabels()}
- const sp=(cal&&cal.spacing)||.14,ang=k=>{const s=-k/fs*C/sp;return Math.abs(s)<=1?Math.round(Math.asin(s)*180/Math.PI)+'°':'muy de costado'};
+ const sp=(cal&&cal.spacing)||.14;
+ if(rec.stereo&&rec.dirs&&!rec.geo){rec.geo=1;rec.dirs.forEach(d=>geoDir(d,fs,sp));remember(rec)}
+ const ang=k=>{const d=rec.dirs.find(x=>x.k===k);return d?d.phi+'° de la '+(cal&&cal.bottom?'punta':'línea')+(d.bear?' → '+d.bear.map(b=>card(b.b)+(b.ok?' ★':'')).join(' o '):''):''};
  const rows=[['Banda útil',fmtF(r.lo)+' a '+fmtF(r.hi),Math.min(100,(toV(r.hi)-toV(r.lo)))],['Ruido de fondo','−'+Math.max(0,r.noiseDrop).toFixed(0)+' dB',Math.min(100,r.noiseDrop*3)],['Amplificación','+'+lo2.g.toFixed(0)+' dB',Math.min(100,lo2.g*2.2)]];
  if(rec.stereo&&rec.dirs.length)rows.push(['Dirección',ang(rec.dirs[rec.focus||0].k),Math.round(rec.dirs[rec.focus||0].w*100)]);
  else rows.push(['Dirección','1 canal: sin dato',0]);
@@ -532,21 +554,92 @@ $('applyMan').onclick=()=>processRec(manOpt());
 $('autoAgain').onclick=()=>processRec(autoOpt());
 $('srcOut').addEventListener('click',e=>{const b=e.target.closest('[data-src]');if(!b)return;rec.focus=+b.dataset.src;processRec($('man').open?manOpt():autoOpt())});
 
+/* Brújula: orientación del celular y direcciones reales */
+const ori={on:false,heading:null,beta:null,gamma:null,samples:[],flatN:0,flatOk:0},seen=[];
+const norm=a=>((a%360)+360)%360,adiff=(a,b)=>Math.abs(((a-b+540)%360)-180);
+const card=b=>Math.round(norm(b))+'° '+['N','NE','E','SE','S','SO','O','NO'][Math.round(norm(b)/45)%8];
+const circMean=a=>{if(!a||!a.length)return null;let s=0,c=0;for(const v of a){s+=Math.sin(v*Math.PI/180);c+=Math.cos(v*Math.PI/180)}return norm(Math.atan2(s,c)*180/Math.PI)};
+function onOri(e){
+ let h=null;
+ if(e.webkitCompassHeading!=null)h=e.webkitCompassHeading;
+ else if((e.absolute||e.type==='deviceorientationabsolute')&&e.alpha!=null)h=norm(360-e.alpha);
+ if(h!=null)ori.heading=h;
+ if(e.beta!=null){ori.beta=e.beta;ori.gamma=e.gamma}
+ const flat=Math.abs(ori.beta||0)<25&&Math.abs(ori.gamma||0)<25;
+ if(mode==='rec'){if(h!=null)ori.samples.push(h);if(e.beta!=null){ori.flatN++;if(flat)ori.flatOk++}}
+}
+async function startOri(){
+ if(ori.on)return true;
+ try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){if(await DeviceOrientationEvent.requestPermission()!=='granted'){$('oriTxt').textContent='Sin permiso para la brújula.';return false}}}catch(e){}
+ if(typeof DeviceOrientationEvent==='undefined'){$('oriTxt').textContent='Este dispositivo no tiene sensor de orientación.';return false}
+ addEventListener('deviceorientationabsolute',onOri);addEventListener('deviceorientation',onOri);ori.on=true;
+ $('oriBtn').setAttribute('aria-pressed','true');
+ setTimeout(()=>{if(ori.heading==null)$('oriTxt').textContent='No llega el norte magnético (¿computadora o sensor sin brújula?). Las direcciones se muestran relativas al celular.'},2500);
+ return true;
+}
+$('oriBtn').onclick=()=>startOri();
+function geoDir(d,fs,sp){
+ const sign=cal&&cal.bottom==='R'?-1:1,c=Math.max(-1,Math.min(1,sign*C*d.k/fs/sp));
+ d.phi=Math.round(Math.acos(c)*180/Math.PI);
+ if(rec.heading!=null){const h=rec.heading;d.bear=d.phi<8?[{b:norm(h)}]:d.phi>172?[{b:norm(h+180)}]:[{b:norm(h+d.phi)},{b:norm(h-d.phi)}]}
+}
+function remember(r){
+ if(r.heading==null)return;
+ for(const d of r.dirs){if(!d.bear)continue;
+  for(const old of seen){if(adiff(old.h,r.heading)<30)continue;
+   for(const ob of old.bear)for(const b of d.bear)if(adiff(ob.b,b.b)<15){b.ok=ob.ok=true}}
+ }
+ seen.push(...r.dirs.filter(d=>d.bear).map(d=>({h:r.heading,bear:d.bear})));if(seen.length>30)seen.splice(0,seen.length-30);
+}
+const comp=$('comp'),cc=comp.getContext('2d');let compW=0;
+const roComp=new ResizeObserver(()=>{fit(comp,cc);compW=comp.clientWidth});roComp.observe(comp);
+const srcCol=['#ff4d2e','#2f8cff','#8a6bd1'];
+function compDraw(){
+ if(compW){
+  const W=compW,cx0=W/2,cy0=W/2,R=W*.4,ink=css('--ink'),mut=css('--mut'),line=css('--line'),P=(a,r)=>[cx0+r*Math.sin(a*Math.PI/180),cy0-r*Math.cos(a*Math.PI/180)];
+  const rel=ori.heading==null,h=rel?0:ori.heading;
+  cc.clearRect(0,0,W,W);
+  cc.strokeStyle=line;cc.lineWidth=2;cc.beginPath();cc.arc(cx0,cy0,R,0,7);cc.stroke();
+  cc.lineWidth=1;for(let a=0;a<360;a+=30){const [x1,y1]=P(a,R*.93),[x2,y2]=P(a,R);cc.beginPath();cc.moveTo(x1,y1);cc.lineTo(x2,y2);cc.stroke()}
+  cc.fillStyle=ink;cc.font='800 15px Archivo,sans-serif';cc.textAlign='center';cc.textBaseline='middle';
+  (rel?[['frente',0],['atrás',180]]:[['N',0],['E',90],['S',180],['O',270]]).forEach(([t,a])=>{const [x,y]=P(a,R+18);cc.fillText(t,x,y)});
+  // celular
+  cc.save();cc.translate(cx0,cy0);cc.rotate(h*Math.PI/180);
+  cc.setLineDash([5,5]);cc.strokeStyle='#ff4d2e';cc.lineWidth=1.5;cc.beginPath();cc.moveTo(0,-R);cc.lineTo(0,R);cc.stroke();cc.setLineDash([]);
+  const pw=R*.2,ph=R*.42;cc.fillStyle=css('--bg');cc.strokeStyle=ink;cc.lineWidth=3;cc.beginPath();cc.roundRect?cc.roundRect(-pw/2,-ph/2,pw,ph,8):cc.rect(-pw/2,-ph/2,pw,ph);cc.fill();cc.stroke();
+  cc.fillStyle='#ff4d2e';[-ph/2+8,ph/2-8].forEach(y=>{cc.beginPath();cc.arc(0,y,4,0,7);cc.fill()});
+  cc.restore();
+  // sonidos detectados
+  if(rec&&rec.dirs&&rec.geo)rec.dirs.forEach((d,i)=>{
+   const bears=d.bear||(d.phi<8?[{b:0}]:d.phi>172?[{b:180}]:[{b:d.phi},{b:-d.phi}]);
+   bears.forEach(o=>{const a=d.bear?(rel?norm(o.b-rec.heading):o.b):norm(h+o.b),[x1,y1]=P(a,R*.36),[x2,y2]=P(a,R*.86),[xa,ya]=P(a-5,R*.76),[xb,yb]=P(a+5,R*.76);
+    cc.strokeStyle=srcCol[i];cc.fillStyle=srcCol[i];cc.lineWidth=i===(rec.focus||0)?4:2;cc.beginPath();cc.moveTo(x1,y1);cc.lineTo(x2,y2);cc.stroke();
+    cc.beginPath();cc.moveTo(x2,y2);cc.lineTo(xa,ya);cc.lineTo(xb,yb);cc.closePath();o.ok?cc.fill():cc.stroke();
+    const [lx,ly]=P(a,R*.98);cc.font='800 14px Archivo,sans-serif';cc.fillText(String.fromCharCode(65+i)+(o.ok?'★':''),lx,ly)});
+  });
+  if(ori.on){const flat=Math.abs(ori.beta||0)<25&&Math.abs(ori.gamma||0)<25;
+   $('oriTxt').textContent=(ori.heading!=null?'Punta del celular hacia '+card(ori.heading)+'. ':'')+(ori.beta==null?'Esperando el sensor…':flat?'Horizontal ✓':'Acostalo horizontal para medir direcciones.')}
+ }
+ requestAnimationFrame(compDraw);
+}
+requestAnimationFrame(compDraw);
+
 /* Grabar */
 function stopRec(){
  mode='idle';clearInterval(recTimer);$('recBtn').textContent='● Grabar';
  const [L,R]=joinChunks(),fs=actx.sampleRate;
  if(L.length<fs){say('La grabación fue muy corta. Grabá al menos 2 segundos.');return}
- rec={L,R,fs,stereo:isStereo(L,R),focus:0};$('recT').textContent=(L.length/fs).toFixed(1)+' s grabados';
+ rec={L,R,fs,stereo:isStereo(L,R),focus:0,heading:circMean(ori.samples)??ori.heading,flat:ori.flatN?ori.flatOk/ori.flatN:null};$('recT').textContent=(L.length/fs).toFixed(1)+' s grabados'+(rec.flat!=null&&rec.flat<.7?'. Ojo: el celular no estuvo horizontal, las direcciones pueden fallar.':'');
  processRec(autoOpt());
 }
 $('recBtn').onclick=async()=>{
  if(mode==='rec'){stopRec();return}if(mode!=='idle')return;
+ startOri();
  say('');stopPlay();
  if(!await ensureMic())return;
  live=true;showResult(false);
  if(!cal){$('recBtn').disabled=true;await calibrate();$('recBtn').disabled=false}
- chunks=[];mode='rec';recStart=performance.now();$('recBtn').textContent='■ Detener';
+ chunks=[];ori.samples=[];ori.flatN=ori.flatOk=0;mode='rec';recStart=performance.now();$('recBtn').textContent='■ Detener';
  recTimer=setInterval(()=>{const s=(performance.now()-recStart)/1000;$('recT').textContent='Grabando '+s.toFixed(0)+' s';if(s>=120)stopRec()},250);
 };
 $('calBtn').onclick=async()=>{if(mode!=='idle')return;$('calBtn').disabled=true;await calibrate();$('calBtn').disabled=false};
