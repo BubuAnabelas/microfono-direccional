@@ -489,23 +489,26 @@ function directions(L,R,fs){
  return out; // k: R adelantado k muestras respecto de L (d=-k)
 }
 
-/* Procesamiento espectral: banda, reducción de ruido (Wiener con decisión dirigida), compuerta y ganancia */
+/* Procesamiento espectral: banda, reducción de ruido (Wiener con decisión dirigida), compuerta, ecualización y ganancia.
+   Los valores de cada modo se ajustan con el simulador de sim/ (ver README). */
 const PRESETS={
- voz:{nombre:'Voz al aire libre',lo:[150,400],hi:[3000,5000],gate:true,nr:80,eq:0},
- puerta:{nombre:'Voz detrás de una puerta',lo:[80,200],hi:[1800,3500],gate:true,nr:85,eq:8},
- todo:{nombre:'Todos los sonidos',lo:[80,2000],hi:[2000,12000],gate:false,nr:60,eq:0}
+ voz:{lo:[150,400],hi:[3000,5000],gate:true,nr:80,beta:1.12,floorDb:23.6,gateDb:19.2,gateThr:2.2,hold:14,dd:.95,lamMul:1.6,eqMax:0},
+ puerta:{lo:[200,250],hi:[4470,4670],gate:true,nr:85,beta:1.24,floorDb:4,gateDb:10,gateThr:3.2,hold:21,dd:.99,lamMul:.85,eqMax:10,eqAuto:true},
+ todo:{lo:[80,2000],hi:[2000,12000],gate:false,nr:60,beta:1.09,floorDb:19.2,gateDb:16.4,gateThr:2.2,hold:14,dd:.95,lamMul:1.6,eqMax:0}
 };
+// Espectro promedio de la voz (LTASS aproximado, dB relativos a 500 Hz)
+const ltass=f=>f<=125?-6:f<=250?-6+6*Math.log2(f/125):f<=500?0:-5.5*Math.log2(f/500);
 function stft(x,fs,opt){
- const P=PRESETS[opt.preset]||PRESETS.voz;
+ const P={...(PRESETS[opt.preset]||PRESETS.voz),...(opt.tune||{})},s=opt.nr/P.nr;
  const N=1024,H=256,F=N/2+1,w=hann(N).map(Math.sqrt),nFr=Math.max(1,Math.floor((x.length-N)/H)+1);
  const re=new Float64Array(N),im=new Float64Array(N),mag=new Float32Array(nFr*F);
  for(let f=0;f<nFr;f++){for(let i=0;i<N;i++){re[i]=(x[f*H+i]||0)*w[i];im[i]=0}fft(re,im);for(let k=0;k<F;k++)mag[f*F+k]=Math.hypot(re[k],im[k])}
  // Piso de ruido: potencia suavizada en el tiempo y su percentil 10 (estadística de mínimos)
  const lam=new Float32Array(F),p95=new Float32Array(F),col=[],ps=new Float32Array(nFr);
  for(let k=0;k<F;k++){
-  let s=mag[k]**2;for(let f=0;f<nFr;f++){s=.8*s+.2*mag[f*F+k]**2;ps[f]=s}
-  col.length=0;for(let f=0;f<nFr;f+=2)col.push(ps[f]);col.sort((a,b)=>a-b);lam[k]=col[Math.floor(col.length*.1)]*1.6+1e-18;
-  col.length=0;for(let f=0;f<nFr;f+=2)col.push(mag[f*F+k]);col.sort((a,b)=>a-b);p95[k]=col[Math.floor(col.length*.95)];
+  let a=mag[k]**2;for(let f=0;f<nFr;f++){a=.8*a+.2*mag[f*F+k]**2;ps[f]=a}
+  col.length=0;for(let f=0;f<nFr;f+=2)col.push(ps[f]);col.sort((p,q)=>p-q);lam[k]=col[Math.floor(col.length*.1)]*P.lamMul+1e-18;
+  col.length=0;for(let f=0;f<nFr;f+=2)col.push(mag[f*F+k]);col.sort((p,q)=>p-q);p95[k]=col[Math.floor(col.length*.95)];
  }
  let {lo,hi}=opt;
  if(opt.auto){
@@ -517,31 +520,44 @@ function stft(x,fs,opt){
  }
  hi=Math.min(hi,fs/2-100);
  const kLo=Math.max(1,Math.floor(lo/fs*N)),kHi=Math.min(F-1,Math.ceil(hi/fs*N));
- const s=opt.nr/100,beta=1+.15*s,floor=10**(-(6+22*s)/20),gateFloor=10**(-(8+14*s)/20);
- const mask=Float32Array.from({length:F},(_,k)=>{const f=k*fs/N||1;let m=f<lo?(f/lo)**4:f>hi?(hi/f)**4:1;if(P.eq){const o=Math.log2(f/2000);m*=10**(P.eq*Math.exp(-(o*o)/(2*.6*.6))/20)}return m});
+ const beta=1+(P.beta-1)*s,floor=10**(-P.floorDb*s/20),gateFloor=10**(-P.gateDb*s/20);
+ const band=Float32Array.from({length:F},(_,k)=>{const f=k*fs/N||1;return f<lo?(f/lo)**4:f>hi?(hi/f)**4:1});
  // Compuerta: SNR de cada cuadro dentro de la banda
  let lamB=0;for(let k=kLo;k<=kHi;k++)lamB+=lam[k];
  const gate=new Float32Array(nFr).fill(1),act=new Uint8Array(nFr);
- if(P.gate&&s>0){let g=gateFloor,hold=0;
-  for(let f=0;f<nFr;f++){let e=0;for(let k=kLo;k<=kHi;k++)e+=mag[f*F+k]**2;const open=e>lamB*2.2;
-   if(open){hold=14;act[f]=1}else if(hold>0)hold--;
-   const tgt=open||hold>0?1:gateFloor;g=tgt>g?Math.min(1,g+.5*(tgt-g)+.05):g*.965+tgt*.035;gate[f]=Math.max(gateFloor,g)}
- }else for(let f=0;f<nFr;f++){let e=0;for(let k=kLo;k<=kHi;k++)e+=mag[f*F+k]**2;act[f]=e>lamB*2.2?1:0}
+ {let g=gateFloor,hold=0;
+  for(let f=0;f<nFr;f++){let e=0;for(let k=kLo;k<=kHi;k++)e+=mag[f*F+k]**2;const open=e>lamB*P.gateThr;
+   if(open){hold=P.hold;act[f]=1}else if(hold>0)hold--;
+   if(P.gate&&s>0){const tgt=open||hold>0?1:gateFloor;g=tgt>g?Math.min(1,g+.5*(tgt-g)+.05):g*.965+tgt*.035;gate[f]=Math.max(gateFloor,g)}}
+ }
  // Wiener con decisión dirigida (menos "ruido musical" que la resta espectral)
- const y=new Float32Array(x.length),omag=new Float32Array(nFr*F),Gp=new Float32Array(F).fill(1),Yp=new Float32Array(F),G=new Float32Array(F),gsum=new Float64Array(F);
+ const T=new Float32Array(nFr*F),Gp=new Float32Array(F).fill(1),Yp=new Float32Array(F),outP=new Float64Array(F),gm=new Float64Array(F);let nA=0;
+ for(let f=0;f<nFr;f++){
+  for(let k=0;k<F;k++){
+   const m2=mag[f*F+k]**2,l=lam[k]*beta,gam=m2/l,xi=Math.max(.003,P.dd*Gp[k]*Gp[k]*Yp[k]/l+(1-P.dd)*Math.max(gam-1,0)),G=Math.max(floor,xi/(1+xi));
+   Gp[k]=G;Yp[k]=m2;T[f*F+k]=G*band[k]*gate[f];
+   if(act[f]){outP[k]+=m2*G*G;gm[k]+=G}
+  }
+  if(act[f])nA++;
+ }
+ // Ecualización: devuelve a la voz su balance normal (la puerta se come los agudos), solo donde hay voz por encima del ruido
+ const eq=new Float32Array(F).fill(1);
+ if(P.eqFixed&&!P.eqAuto){for(let k=1;k<F;k++){const o=Math.log2((k*fs/N)/2000);eq[k]=10**(P.eqFixed*Math.exp(-(o*o)/(2*.36))/20)}}
+ else if(P.eqMax>0&&nA>10){
+  const kRef=Math.round(500/fs*N),dB=new Float64Array(F);
+  const sm=k=>{const a=Math.max(1,Math.round(k/1.12)),b=Math.min(F-1,Math.round(k*1.12));let p=0;for(let j=a;j<=b;j++)p+=outP[j];return 10*Math.log10(p/(b-a+1)+1e-30)};
+  const ref=sm(kRef);
+  for(let k=1;k<F;k++){const f=k*fs/N;if(f<lo||f>hi)continue;const c=Math.max(-6,Math.min(P.eqMax,ltass(f)-(sm(k)-ref))),conf=Math.min(1,gm[k]/nA/.5);eq[k]=10**(c*conf/20)}
+ }
+ // Síntesis
+ const y=new Float32Array(x.length),omag=new Float32Array(nFr*F),gsum=new Float64Array(F);
  for(let f=0;f<nFr;f++){
   for(let i=0;i<N;i++){re[i]=(x[f*H+i]||0)*w[i];im[i]=0}fft(re,im);
-  for(let k=0;k<F;k++){
-   const m2=mag[f*F+k]**2,l=lam[k]*beta,gam=m2/l,xi=Math.max(.003,.95*Gp[k]*Gp[k]*Yp[k]/l+.05*Math.max(gam-1,0));
-   G[k]=Math.max(floor,xi/(1+xi));Gp[k]=G[k];Yp[k]=m2;
-  }
-  for(let k=0;k<F;k++){const g=G[k],t=g*mask[k]*gate[f];gsum[k]+=t;
-   re[k]*=t;im[k]*=t;if(k&&k<N/2){re[N-k]*=t;im[N-k]*=t}omag[f*F+k]=mag[f*F+k]*t}
+  for(let k=0;k<F;k++){const t=T[f*F+k]*eq[k];gsum[k]+=T[f*F+k];re[k]*=t;im[k]*=t;if(k&&k<N/2){re[N-k]*=t;im[N-k]*=t}omag[f*F+k]=mag[f*F+k]*t}
   fft(re,im,true);for(let i=0;i<N;i++)if(f*H+i<y.length)y[f*H+i]+=re[i]*w[i]/2;
  }
  let nb=0,na=0;for(let k=kLo;k<=kHi;k++){nb+=lam[k];na+=lam[k]*(gsum[k]/nFr)**2}
- let ga=0,gn=0,nact=0;for(let f=0;f<nFr;f++)if(!act[f]){ga+=gate[f];gn++}else nact++;
- return{y,mag,omag,nFr,F,N,H,lo,hi,act,noiseDrop:10*Math.log10(nb/Math.max(na,1e-30)),speech:nact/nFr};
+ return{y,mag,omag,nFr,F,N,H,lo,hi,act,noiseDrop:10*Math.log10(nb/Math.max(na,1e-30)),speech:nA/nFr};
 }
 function loud(y,fs,extraDb,act,H){
  let s=0,n=0;
@@ -579,7 +595,7 @@ const preset=()=>$('preset').value,autoOpt=()=>({auto:true,preset:preset(),nr:PR
 const manOpt=()=>({auto:false,preset:preset(),lo:logF(+$('lo').value),hi:logF(+$('hi').value),nr:+$('nr').value,extra:+$('gain').value});
 function manLabels(){$('loO').textContent=fmtF(logF(+$('lo').value));$('hiO').textContent=fmtF(logF(+$('hi').value));$('nrO').textContent=$('nr').value+'%';$('gainO').textContent=(+$('gain').value>=0?'+':'')+$('gain').value+' dB';updMon()}
 ['lo','hi','nr','gain'].forEach(id=>$(id).addEventListener('input',manLabels));
-const tips={voz:'Filtra la banda de la voz, saca el ruido parejo y baja el ambiente entre palabras.',puerta:'Truco clave: apoyá la parte de abajo del celular (donde está el micrófono) contra la puerta, o poné un vaso con la boca contra la puerta y el celular en el fondo. Así captás la vibración de la madera, como el micrófono láser con la ventana. La puerta se come los agudos, así que la app los realza.',todo:'Deja pasar todas las frecuencias y no corta entre sonidos.'};
+const tips={voz:'Filtra la banda de la voz, saca el ruido parejo y baja el ambiente entre palabras.',puerta:'Lo que más ayuda es físico: apoyá la parte de abajo del celular (donde está el micrófono) contra la puerta, o poné un vaso con la boca contra la puerta y el celular en el fondo. En 1000 casos simulados eso subió la inteligibilidad de 0,41 a 0,77 (escala 0 a 1), mucho más que cualquier filtro. Este modo filtra suave a propósito: limpiar más fuerte borra partes de la voz. Si preferís menos ruido, subí la reducción en Ajustes manuales.',todo:'Deja pasar todas las frecuencias y no corta entre sonidos.'};
 $('preset').addEventListener('change',()=>{$('presetTip').textContent=tips[preset()];if(rec)processRec(autoOpt())});
 $('presetTip').textContent=tips.voz;
 $('applyMan').onclick=()=>processRec(manOpt());

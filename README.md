@@ -10,3 +10,20 @@ Webapp educativa para entender las ondas de sonido y cómo se vuelve direccional
 
 El micrófono solo funciona en un contexto seguro (https o localhost), por ejemplo con GitHub Pages.
 Es un solo archivo `index.html`, sin dependencias ni build.
+
+## Simulación de voz detrás de una puerta
+
+`sim/puerta.mjs` genera 1000 casos al azar (voces sintéticas, puertas con ley de masa y rendija, reverberación, ruidos de ambiente, zumbido, otras voces, micrófono del celular) y mide la inteligibilidad con una métrica tipo STOI (0 a 1), usando el mismo código de procesamiento de `index.html`. Los ajustes del modo "puerta" se buscaron en 300 casos y se validaron en otros 700.
+
+| Validación (700 casos) | STOI |
+|---|---|
+| Sin procesar | 0,408 |
+| Ajustes anteriores | 0,372 |
+| Ajustes nuevos | 0,410 (mejora en 618 de 700 casos) |
+
+Con el celular apoyado en la puerta (simulado: capta la vibración y el ruido del aire llega 15 a 22 dB más bajo) la inteligibilidad sube a 0,77–0,78. Un realce de armónicos que sigue el tono de la voz se probó y empeoró los resultados, así que se descartó.
+
+```
+node sim/puerta.mjs 1000 300 100      # búsqueda y validación, escribe sim/resultados.json
+node sim/puerta.mjs probar 1000 '["crudo",{}]' contacto
+```

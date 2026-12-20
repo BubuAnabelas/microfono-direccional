@@ -1,0 +1,76 @@
+[16s] 300 casos de entrenamiento generados
+[32s] sin procesar 0.407 · ajustes actuales 0.370
+[45s] actuales + ecualización automática 0.370
+[87s] #2 mejor 0.4039 {"beta":2.2560061388649046,"floorDb":5.587487255223095,"gateDb":17.76971971616149,"gateThr":1.3851524801924826,"hold":14,"dd":0.8117384645622224,"lamMul":1.208515815762803,"lo":[209,250],"hi":[3091,3291],"eqMax":10,"eqAuto":true,"eqFixed":0}
+[145s] #6 mejor 0.4065 {"beta":1.1664147484116256,"floorDb":4.4911300633102655,"gateDb":10.813370577525347,"gateThr":2.600650797621347,"hold":26,"dd":0.9709160149190574,"lamMul":0.9706812924239785,"lo":[197,250],"hi":[4305,4505],"eqMax":10,"eqAuto":true,"eqFixed":0}
+[762s] #52 mejor 0.4066 {"beta":1.162434409011621,"floorDb":7.972005571983754,"gateDb":12.426055151503533,"gateThr":2.824282653806731,"hold":24,"dd":0.99,"lamMul":0.9401614087214694,"lo":[221,250],"hi":[4445,4645],"eqMax":10,"eqAuto":true,"eqFixed":0}
+[844s] #58 mejor 0.4077 {"beta":1.328317983262241,"floorDb":4,"gateDb":8.656854330003261,"gateThr":2.841736684455769,"hold":20,"dd":0.99,"lamMul":1.0197767076222226,"lo":[195,250],"hi":[4368,4568],"eqMax":10,"eqAuto":true,"eqFixed":0}
+[1002s] #69 mejor 0.4079 {"beta":1.2232567893568194,"floorDb":5.07539745638147,"gateDb":9.37967866040999,"gateThr":2.9880528449255506,"hold":23,"dd":0.9861300527065876,"lamMul":0.9611629783716052,"lo":[181,250],"hi":[4500,4700],"eqMax":10,"eqAuto":true,"eqFixed":0}
+[1123s] #76 mejor 0.4081 {"beta":1.243535118814907,"floorDb":4,"gateDb":10.025691039778756,"gateThr":3.170815846216632,"hold":21,"dd":0.99,"lamMul":0.8501072845924645,"lo":[198,250],"hi":[4474,4674],"eqMax":10,"eqAuto":true,"eqFixed":0}
+[1501s] 700 casos de validación generados
+{
+ "casos": 1000,
+ "entrenamiento": 300,
+ "validacion": 700,
+ "configuraciones": 100,
+ "validacion_stoi": {
+  "sin_procesar": 0.4081,
+  "ajustes_anteriores": 0.3715,
+  "ajustes_nuevos": 0.41,
+  "casos_que_mejoran": 618
+ },
+ "por_snr": {
+  "a: menos de -6 dB": {
+   "casos": 209,
+   "crudo": 0.326,
+   "antes": 0.262,
+   "ahora": 0.323
+  },
+  "b: -6 a 0 dB": {
+   "casos": 247,
+   "crudo": 0.401,
+   "antes": 0.37,
+   "ahora": 0.405
+  },
+  "c: 0 a 6 dB": {
+   "casos": 244,
+   "crudo": 0.485,
+   "antes": 0.466,
+   "ahora": 0.49
+  }
+ },
+ "por_rendija": {
+  "con rendija": {
+   "casos": 485,
+   "crudo": 0.41,
+   "antes": 0.374,
+   "ahora": 0.412
+  },
+  "sin rendija": {
+   "casos": 215,
+   "crudo": 0.403,
+   "antes": 0.366,
+   "ahora": 0.405
+  }
+ },
+ "mejores_ajustes": {
+  "beta": 1.243535118814907,
+  "floorDb": 4,
+  "gateDb": 10.025691039778756,
+  "gateThr": 3.170815846216632,
+  "hold": 21,
+  "dd": 0.99,
+  "lamMul": 0.8501072845924645,
+  "lo": [
+   198,
+   250
+  ],
+  "hi": [
+   4474,
+   4674
+  ],
+  "eqMax": 10,
+  "eqAuto": true,
+  "eqFixed": 0
+ }
+}
