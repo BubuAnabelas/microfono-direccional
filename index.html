@@ -135,6 +135,9 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 </div>
 <div class="row"><button id="oriBtn">🧭 Activar brújula</button><span id="oriTxt" class="note">Brújula apagada.</span></div>
 <h3>1. Grabar</h3>
+<label for="preset">Qué querés escuchar</label>
+<select id="preset"><option value="voz">Voz al aire libre</option><option value="puerta">Voz detrás de una puerta o pared</option><option value="todo">Todos los sonidos (pájaros, máquinas…)</option></select>
+<p class="note" id="presetTip"></p>
 <div class="row">
 <button id="recBtn" class="go">● Grabar</button>
 <button id="monBtn" aria-pressed="false">Escuchar en vivo</button>
@@ -486,39 +489,65 @@ function directions(L,R,fs){
  return out; // k: R adelantado k muestras respecto de L (d=-k)
 }
 
-/* Procesamiento espectral: banda, reducción de ruido y ganancia */
+/* Procesamiento espectral: banda, reducción de ruido (Wiener con decisión dirigida), compuerta y ganancia */
+const PRESETS={
+ voz:{nombre:'Voz al aire libre',lo:[150,400],hi:[3000,5000],gate:true,nr:80,eq:0},
+ puerta:{nombre:'Voz detrás de una puerta',lo:[80,200],hi:[1800,3500],gate:true,nr:85,eq:8},
+ todo:{nombre:'Todos los sonidos',lo:[80,2000],hi:[2000,12000],gate:false,nr:60,eq:0}
+};
 function stft(x,fs,opt){
+ const P=PRESETS[opt.preset]||PRESETS.voz;
  const N=1024,H=256,F=N/2+1,w=hann(N).map(Math.sqrt),nFr=Math.max(1,Math.floor((x.length-N)/H)+1);
  const re=new Float64Array(N),im=new Float64Array(N),mag=new Float32Array(nFr*F);
  for(let f=0;f<nFr;f++){for(let i=0;i<N;i++){re[i]=(x[f*H+i]||0)*w[i];im[i]=0}fft(re,im);for(let k=0;k<F;k++)mag[f*F+k]=Math.hypot(re[k],im[k])}
- const step=Math.max(1,Math.floor(nFr/600)),noise=new Float32Array(F),p95=new Float32Array(F),med=new Float32Array(F),col=[];
- for(let k=0;k<F;k++){col.length=0;for(let f=0;f<nFr;f+=step)col.push(mag[f*F+k]);col.sort((a,b)=>a-b);noise[k]=col[Math.floor(col.length*.15)]*2+1e-9;p95[k]=col[Math.floor(col.length*.95)];med[k]=col[col.length>>1]}
+ // Piso de ruido: potencia suavizada en el tiempo y su percentil 10 (estadística de mínimos)
+ const lam=new Float32Array(F),p95=new Float32Array(F),col=[],ps=new Float32Array(nFr);
+ for(let k=0;k<F;k++){
+  let s=mag[k]**2;for(let f=0;f<nFr;f++){s=.8*s+.2*mag[f*F+k]**2;ps[f]=s}
+  col.length=0;for(let f=0;f<nFr;f+=2)col.push(ps[f]);col.sort((a,b)=>a-b);lam[k]=col[Math.floor(col.length*.1)]*1.6+1e-18;
+  col.length=0;for(let f=0;f<nFr;f+=2)col.push(mag[f*F+k]);col.sort((a,b)=>a-b);p95[k]=col[Math.floor(col.length*.95)];
+ }
  let {lo,hi}=opt;
  if(opt.auto){
-  const kA=Math.ceil(90/fs*N),kB=Math.min(F-1,Math.floor(12000/fs*N)),wt=[];let tot=0;
-  for(let k=kA;k<=kB;k++){const v=Math.max(0,p95[k]-3*noise[k])**2;wt.push(v);tot+=v}
-  if(tot>0){let c=0;lo=hi=null;for(let i=0;i<wt.length;i++){c+=wt[i];if(lo===null&&c>=tot*.03)lo=(kA+i)*fs/N;if(hi===null&&c>=tot*.97)hi=(kA+i+1)*fs/N}}
-  else{lo=250;hi=5000}
-  lo=Math.max(80,Math.round(lo));hi=Math.min(12000,Math.round(hi));if(hi<lo*2)hi=Math.min(12000,lo*2);if(hi<lo*2)lo=hi/2;
+  const kA=Math.ceil(80/fs*N),kB=Math.min(F-1,Math.floor(12000/fs*N)),wt=[];let tot=0;
+  for(let k=kA;k<=kB;k++){const v=Math.max(0,p95[k]-3*Math.sqrt(lam[k]))**2;wt.push(v);tot+=v}
+  lo=P.lo[0];hi=P.hi[1];
+  if(tot>0){let c=0,a=null,b=null;for(let i=0;i<wt.length;i++){c+=wt[i];if(a===null&&c>=tot*.03)a=(kA+i)*fs/N;if(b===null&&c>=tot*.97)b=(kA+i+1)*fs/N}lo=a;hi=b}
+  lo=Math.round(Math.min(P.lo[1],Math.max(P.lo[0],lo)));hi=Math.round(Math.min(P.hi[1],Math.max(P.hi[0],hi,lo*2)));
  }
- const s=opt.nr/100,alpha=1+1.5*s,floor=Math.max(.06,1-s),y=new Float32Array(x.length),omag=new Float32Array(nFr*F),prev=new Float32Array(F).fill(1),gsum=new Float64Array(F);
- const mask=Float32Array.from({length:F},(_,k)=>{const f=k*fs/N||1;return f<lo?(f/lo)**4:f>hi?(hi/f)**4:1});
+ hi=Math.min(hi,fs/2-100);
+ const kLo=Math.max(1,Math.floor(lo/fs*N)),kHi=Math.min(F-1,Math.ceil(hi/fs*N));
+ const s=opt.nr/100,beta=1+.15*s,floor=10**(-(6+22*s)/20),gateFloor=10**(-(8+14*s)/20);
+ const mask=Float32Array.from({length:F},(_,k)=>{const f=k*fs/N||1;let m=f<lo?(f/lo)**4:f>hi?(hi/f)**4:1;if(P.eq){const o=Math.log2(f/2000);m*=10**(P.eq*Math.exp(-(o*o)/(2*.6*.6))/20)}return m});
+ // Compuerta: SNR de cada cuadro dentro de la banda
+ let lamB=0;for(let k=kLo;k<=kHi;k++)lamB+=lam[k];
+ const gate=new Float32Array(nFr).fill(1),act=new Uint8Array(nFr);
+ if(P.gate&&s>0){let g=gateFloor,hold=0;
+  for(let f=0;f<nFr;f++){let e=0;for(let k=kLo;k<=kHi;k++)e+=mag[f*F+k]**2;const open=e>lamB*2.2;
+   if(open){hold=14;act[f]=1}else if(hold>0)hold--;
+   const tgt=open||hold>0?1:gateFloor;g=tgt>g?Math.min(1,g+.5*(tgt-g)+.05):g*.965+tgt*.035;gate[f]=Math.max(gateFloor,g)}
+ }else for(let f=0;f<nFr;f++){let e=0;for(let k=kLo;k<=kHi;k++)e+=mag[f*F+k]**2;act[f]=e>lamB*2.2?1:0}
+ // Wiener con decisión dirigida (menos "ruido musical" que la resta espectral)
+ const y=new Float32Array(x.length),omag=new Float32Array(nFr*F),Gp=new Float32Array(F).fill(1),Yp=new Float32Array(F),G=new Float32Array(F),gsum=new Float64Array(F);
  for(let f=0;f<nFr;f++){
   for(let i=0;i<N;i++){re[i]=(x[f*H+i]||0)*w[i];im[i]=0}fft(re,im);
   for(let k=0;k<F;k++){
-   const m=mag[f*F+k]+1e-12,n=noise[k];let g=Math.sqrt(Math.max(floor*floor,1-alpha*(n*n)/(m*m)));
-   g=g>prev[k]?g:.6*prev[k]+.4*g;prev[k]=g;const t=g*mask[k];gsum[k]+=t;
-   re[k]*=t;im[k]*=t;if(k&&k<N/2){re[N-k]*=t;im[N-k]*=t}omag[f*F+k]=m*t;
+   const m2=mag[f*F+k]**2,l=lam[k]*beta,gam=m2/l,xi=Math.max(.003,.95*Gp[k]*Gp[k]*Yp[k]/l+.05*Math.max(gam-1,0));
+   G[k]=Math.max(floor,xi/(1+xi));Gp[k]=G[k];Yp[k]=m2;
   }
+  for(let k=0;k<F;k++){const g=G[k],t=g*mask[k]*gate[f];gsum[k]+=t;
+   re[k]*=t;im[k]*=t;if(k&&k<N/2){re[N-k]*=t;im[N-k]*=t}omag[f*F+k]=mag[f*F+k]*t}
   fft(re,im,true);for(let i=0;i<N;i++)if(f*H+i<y.length)y[f*H+i]+=re[i]*w[i]/2;
  }
- let nb=0,na=0;for(let k=1;k<F;k++){nb+=noise[k]**2;na+=(noise[k]*gsum[k]/nFr)**2}
- return{y,mag,omag,nFr,F,N,H,lo,hi,noiseDrop:10*Math.log10(nb/Math.max(na,1e-20))};
+ let nb=0,na=0;for(let k=kLo;k<=kHi;k++){nb+=lam[k];na+=lam[k]*(gsum[k]/nFr)**2}
+ let ga=0,gn=0,nact=0;for(let f=0;f<nFr;f++)if(!act[f]){ga+=gate[f];gn++}else nact++;
+ return{y,mag,omag,nFr,F,N,H,lo,hi,act,noiseDrop:10*Math.log10(nb/Math.max(na,1e-30)),speech:nact/nFr};
 }
-function loud(y,fs,extraDb){
- const fr=Math.floor(fs*.05),e=[];for(let i=0;i+fr<=y.length;i+=fr){let s=0;for(let j=0;j<fr;j++)s+=y[i+j]**2;e.push(s/fr)}
- e.sort((a,b)=>a-b);const act=e.slice(Math.floor(e.length*.6));const r=act.length?10*Math.log10(act.reduce((a,b)=>a+b,0)/act.length+1e-12):-60;
- const g=Math.min(45,Math.max(0,-18-r))+extraDb,lin=10**(g/20);let env=0;const rel=Math.exp(-1/(fs*.15)),out=new Float32Array(y.length);
+function loud(y,fs,extraDb,act,H){
+ let s=0,n=0;
+ if(act){for(let f=0;f<act.length;f++)if(act[f])for(let i=f*H;i<f*H+H&&i<y.length;i++){s+=y[i]*y[i];n++}}
+ if(n<fs*.2){s=0;n=0;for(const v of y){s+=v*v;n++}}
+ const r=10*Math.log10(s/Math.max(1,n)+1e-12),g=Math.min(45,Math.max(0,-20-r))+extraDb,lin=10**(g/20),rel=Math.exp(-1/(fs*.15)),out=new Float32Array(y.length);let env=0;
  for(let i=0;i<y.length;i++){const v=y[i]*lin,a=Math.abs(v);env=a>env?a:env*rel;out[i]=env>.9?v*.9/env:v}
  return{out,g};
 }
@@ -532,13 +561,13 @@ async function processRec(opt){
   const src=rec.dirs[rec.focus||0];
   if(src){const d=-src.k;x=new Float32Array(L.length);for(let i=0;i<L.length;i++)x[i]=.5*(L[i]+(R[i+d]??0))}
  }
- const r=stft(x,fs,opt),lo2=loud(r.y,fs,opt.extra||0);
+ const r=stft(x,fs,opt),lo2=loud(r.y,fs,opt.extra||0,r.act,r.H);
  res={...r,gain:lo2.g,nr:opt.nr};bufO=mkBuf(L,fs);bufP=mkBuf(lo2.out,fs);
  if(opt.auto){$('lo').value=toV(r.lo);$('hi').value=toV(r.hi);$('nr').value=opt.nr;$('gain').value=0;manLabels()}
  const sp=(cal&&cal.spacing)||.14;
  if(rec.stereo&&rec.dirs&&!rec.geo){rec.geo=1;rec.dirs.forEach(d=>geoDir(d,fs,sp));remember(rec)}
  const ang=k=>{const d=rec.dirs.find(x=>x.k===k);return d?d.phi+'° de la '+(cal&&cal.bottom?'punta':'línea')+(d.bear?' → '+d.bear.map(b=>card(b.b)+(b.ok?' ★':'')).join(' o '):''):''};
- const rows=[['Banda útil',fmtF(r.lo)+' a '+fmtF(r.hi),Math.min(100,(toV(r.hi)-toV(r.lo)))],['Ruido de fondo','−'+Math.max(0,r.noiseDrop).toFixed(0)+' dB',Math.min(100,r.noiseDrop*3)],['Amplificación','+'+lo2.g.toFixed(0)+' dB',Math.min(100,lo2.g*2.2)]];
+ const rows=[['Banda útil',fmtF(r.lo)+' a '+fmtF(r.hi),Math.min(100,(toV(r.hi)-toV(r.lo)))],['Ruido de fondo','−'+Math.max(0,r.noiseDrop).toFixed(0)+' dB',Math.min(100,r.noiseDrop*2.5)],['Voz detectada',Math.round(r.speech*100)+'% del tiempo',Math.round(r.speech*100)],['Amplificación','+'+lo2.g.toFixed(0)+' dB',Math.min(100,lo2.g*2.2)]];
  if(rec.stereo&&rec.dirs.length)rows.push(['Dirección',ang(rec.dirs[rec.focus||0].k),Math.round(rec.dirs[rec.focus||0].w*100)]);
  else rows.push(['Dirección','1 canal: sin dato',0]);
  $('autoOut').innerHTML='<h3 style="margin:14px 0 4px">'+(opt.auto?'Ajustes automáticos':'Ajustes manuales')+'</h3>'+rows.map(([a,b,p])=>`<div class="bar"><span>${a}</span><span class="track"><i style="width:${Math.max(2,p)}%"></i></span><b>${b}</b></div>`).join('');
@@ -546,10 +575,13 @@ async function processRec(opt){
  ['playO','playP','toSim','dlBtn'].forEach(id=>$(id).disabled=false);
  $('recT').textContent=prevTxt;live=false;showResult(true);drawSg();
 }
-const autoOpt=()=>({auto:true,nr:70,extra:0});
-const manOpt=()=>({auto:false,lo:logF(+$('lo').value),hi:logF(+$('hi').value),nr:+$('nr').value,extra:+$('gain').value});
+const preset=()=>$('preset').value,autoOpt=()=>({auto:true,preset:preset(),nr:PRESETS[preset()].nr,extra:0});
+const manOpt=()=>({auto:false,preset:preset(),lo:logF(+$('lo').value),hi:logF(+$('hi').value),nr:+$('nr').value,extra:+$('gain').value});
 function manLabels(){$('loO').textContent=fmtF(logF(+$('lo').value));$('hiO').textContent=fmtF(logF(+$('hi').value));$('nrO').textContent=$('nr').value+'%';$('gainO').textContent=(+$('gain').value>=0?'+':'')+$('gain').value+' dB';updMon()}
 ['lo','hi','nr','gain'].forEach(id=>$(id).addEventListener('input',manLabels));
+const tips={voz:'Filtra la banda de la voz, saca el ruido parejo y baja el ambiente entre palabras.',puerta:'Truco clave: apoyá la parte de abajo del celular (donde está el micrófono) contra la puerta, o poné un vaso con la boca contra la puerta y el celular en el fondo. Así captás la vibración de la madera, como el micrófono láser con la ventana. La puerta se come los agudos, así que la app los realza.',todo:'Deja pasar todas las frecuencias y no corta entre sonidos.'};
+$('preset').addEventListener('change',()=>{$('presetTip').textContent=tips[preset()];if(rec)processRec(autoOpt())});
+$('presetTip').textContent=tips.voz;
 $('applyMan').onclick=()=>processRec(manOpt());
 $('autoAgain').onclick=()=>processRec(autoOpt());
 $('srcOut').addEventListener('click',e=>{const b=e.target.closest('[data-src]');if(!b)return;rec.focus=+b.dataset.src;processRec($('man').open?manOpt():autoOpt())});
