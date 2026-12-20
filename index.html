@@ -139,7 +139,7 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <label for="preset">Qué querés escuchar</label>
 <select id="preset"><option value="voz">Voz al aire libre</option><option value="puerta">Voz detrás de una puerta o pared</option><option value="todo">Todos los sonidos (pájaros, máquinas…)</option></select>
 <p class="note" id="presetTip"></p>
-<label class="chk"><input type="checkbox" id="neural"> Limpieza con red neuronal (DTLN). Descarga unos 4 MB la primera vez y tarda unos segundos.</label>
+<label class="chk"><input type="checkbox" id="neural" checked> Limpieza con red neuronal (DTLN). Descarga unos 4 MB la primera vez y tarda unos segundos.</label>
 <div class="row">
 <button id="recBtn" class="go">● Grabar</button>
 <button id="monBtn" aria-pressed="false">Escuchar en vivo</button>
@@ -641,8 +641,8 @@ const preset=()=>$('preset').value,autoOpt=()=>({auto:true,preset:preset(),nr:PR
 const manOpt=()=>({auto:false,preset:preset(),lo:logF(+$('lo').value),hi:logF(+$('hi').value),nr:+$('nr').value,extra:+$('gain').value});
 function manLabels(){$('loO').textContent=fmtF(logF(+$('lo').value));$('hiO').textContent=fmtF(logF(+$('hi').value));$('nrO').textContent=$('nr').value+'%';$('gainO').textContent=(+$('gain').value>=0?'+':'')+$('gain').value+' dB';updMon()}
 ['lo','hi','nr','gain'].forEach(id=>$(id).addEventListener('input',manLabels));
-const tips={voz:'Filtra la banda de la voz, saca el ruido parejo y baja el ambiente entre palabras.',puerta:'Lo que más ayuda es físico: apoyá la parte de abajo del celular (donde está el micrófono) contra la puerta, o poné un vaso con la boca contra la puerta y el celular en el fondo. En 1000 casos simulados eso duplicó la inteligibilidad, mucho más que cualquier filtro. Para el audio usa el filtro OM-LSA. La red neuronal DTLN ganó en la simulación pero en pruebas reales sonó peor, así que queda como opción.',todo:'Deja pasar todas las frecuencias y no corta entre sonidos.'};
-$('preset').addEventListener('change',()=>{$('presetTip').textContent=tips[preset()];if(rec)processRec(autoOpt())});
+const tips={voz:'Limpia con la red neuronal DTLN (en pruebas reales funciona muy bien con voz directa, sin obstáculos) y baja el ambiente entre palabras.',puerta:'Lo que más ayuda es físico: apoyá la parte de abajo del celular (donde está el micrófono) contra la puerta, o poné un vaso con la boca contra la puerta y el celular en el fondo. En 1000 casos simulados eso duplicó la inteligibilidad, mucho más que cualquier filtro. Para el audio usa el filtro OM-LSA. La red neuronal DTLN ganó en la simulación pero en pruebas reales sonó peor, así que queda como opción.',todo:'Deja pasar todas las frecuencias y no corta entre sonidos.'};
+$('preset').addEventListener('change',()=>{$('neural').checked=preset()==='voz';$('presetTip').textContent=tips[preset()];if(rec)processRec(autoOpt())});
 $('presetTip').textContent=tips.voz;
 $('neural').addEventListener('change',()=>{if(rec)processRec($('man').open?manOpt():autoOpt())});
 $('applyMan').onclick=()=>processRec(manOpt());
