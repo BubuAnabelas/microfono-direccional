@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Micrófono direccional</title>
+<meta name="claude:search" content="Laboratorio interactivo de acústica para entender cómo un arreglo de micrófonos se vuelve direccional (beamforming delay-and-sum). Se arrastran fuentes de sonido virtuales y se apunta un haz para escuchar cómo una se amplifica y las demás se atenúan, con diagrama polar. También procesa un micrófono o un audio subido con filtros, ganancia y espectro, y explica micrófonos parabólicos y láser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#14161a,#f2f2f0);--mut:light-dark(#5b6068,#a7abb2);--hot:#ff4d2e;--sky:light-dark(#cfe8ff,#163049);--card:light-dark(#f4f5f7,#1c1d20);--line:light-dark(#dcdfe4,#2e3036)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;margin:0 0 .4em}
+h1{font-size:clamp(32px,6vw,52px);font-weight:800}
+h2{font-size:clamp(26px,4vw,38px);font-weight:800}
+h3{font-size:19px}
+p{max-width:68ch;margin:.4em 0 .8em}
+a{color:inherit}
+.w{max-width:1240px;margin:auto;padding:0 18px}
+header{background:var(--hot);color:#fff;padding:26px 0 18px}
+header p{color:#fff;opacity:.95}
+nav.scroll{display:flex;gap:8px;padding:12px 18px;max-width:1240px;margin:auto}
+nav a{flex:none;text-decoration:none;padding:8px 14px;border-radius:99px;background:var(--card);font-weight:600;font-size:15px}
+section{padding:34px 0;border-top:1px solid var(--line)}
+section.sky{background:var(--sky)}
+.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+canvas{display:block;width:100%;border-radius:14px;background:var(--card);touch-action:none}
+#scene{aspect-ratio:4/3}@media(max-width:600px){#scene{aspect-ratio:1/1}}
+.panel{background:var(--card);border-radius:14px;padding:16px}
+section.sky .panel{background:var(--bg)}
+label{display:block;font-weight:600;font-size:15px;margin:12px 0 2px}
+label output{float:right;font-weight:400;color:var(--mut)}
+input[type=range]{width:100%;height:44px;accent-color:var(--hot)}
+select,input[type=file]{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button{font:inherit;font-weight:600;min-height:44px;padding:10px 18px;border-radius:99px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.go{background:var(--ink);color:var(--bg)}
+button[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+.bars{display:grid;gap:8px;margin-top:10px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.2em;gap:8px;align-items:center;font-size:15px}
+.bar i{display:block;height:14px;border-radius:7px;background:var(--hot);transition:width .15s}
+.bar b{font-weight:400;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
+.track{background:var(--line);border-radius:7px}
+.note{font-size:14px;color:var(--mut)}
+.msg{border-left:4px solid var(--hot);padding:8px 12px;background:var(--bg);border-radius:6px;font-size:15px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+ol li{margin:.35em 0}
+.big{font-size:clamp(30px,5vw,44px);font-weight:800;color:var(--hot);line-height:1}
+#osc,#spec{aspect-ratio:3/1}
+#laser{aspect-ratio:2/1}
+footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="w">
+<h1>Micrófono direccional</h1>
+<p>Un micrófono solo escucha en todas direcciones. Varios micrófonos juntos, con el retardo justo, se vuelven una “oreja” que apunta. Arrastrá las fuentes y el haz, y escuchá la diferencia con auriculares.</p>
+</div></header>
+<nav class="scroll" aria-label="Secciones">
+<a href="#sim">Simulador de haz</a><a href="#mic">Tu micrófono</a><a href="#parabola">Parábola</a><a href="#laser-sec">Micrófono láser</a><a href="#diy">Hacelo en casa</a>
+</nav>
+
+<section id="sim" style="border-top:0;padding-top:12px"><div class="w grid">
+<div>
+<canvas id="scene" aria-label="Vista desde arriba: arreglo de micrófonos, fuentes de sonido y haz direccional"></canvas>
+<p class="note">Vista desde arriba. Los puntos negros son micrófonos. La mancha naranja es el patrón polar del arreglo: cuanto más lejos llega en una dirección, más se escucha lo que viene de ahí. Arrastrá las fuentes o tocá cualquier lugar para apuntar el haz.</p>
+</div>
+<div class="panel">
+<h2>Apuntá el haz</h2>
+<div class="row">
+<button id="simPlay" class="go">▶ Escuchar</button>
+<button id="simRef" aria-pressed="false">Comparar con 1 micrófono</button>
+</div>
+<label for="steer">Dirección del haz <output id="steerO"></output></label>
+<input type="range" id="steer" min="-90" max="90" value="0" step="1">
+<label for="nmic">Cantidad de micrófonos <output id="nmicO"></output></label>
+<input type="range" id="nmic" min="2" max="16" value="8" step="1">
+<label for="space">Separación entre micrófonos <output id="spaceO"></output></label>
+<input type="range" id="space" min="2" max="20" value="8" step="1">
+<label for="viewf">Frecuencia del patrón dibujado <output id="viewfO"></output></label>
+<input type="range" id="viewf" min="0" max="100" value="55" step="1">
+<label for="upl">Reemplazar “Voz” por un audio tuyo (opcional)</label>
+<input type="file" id="upl" accept="audio/*">
+<h3 style="margin-top:16px">Cuánto llega de cada fuente</h3>
+<div class="bars" id="srcBars"></div>
+<p class="note">Ganancia del arreglo en la frecuencia principal de cada fuente. 0 dB es la fuente que está justo en el haz. El motor grave casi no se atenúa: su onda (≈3 m) es más larga que el arreglo.</p>
+</div>
+</div></section>
+
+<section class="sky"><div class="w">
+<h2>Por qué funciona: retrasar y sumar</h2>
+<div class="cards">
+<div><h3>1. El sonido llega a destiempo</h3><p>Una onda que viene de costado toca primero un micrófono y unos microsegundos después el siguiente. El retardo es <b>d · sen θ / c</b>, con c ≈ 343 m/s.</p></div>
+<div><h3>2. Se compensa el retardo</h3><p>Si retrasamos cada micrófono justo lo necesario para la dirección elegida, las ondas de ahí quedan alineadas y se suman: N micrófonos dan N veces la amplitud.</p></div>
+<div><h3>3. Lo demás se cancela</h3><p>Las ondas de otras direcciones quedan desalineadas y se suman con fases mezcladas, así que se cancelan en parte. Eso es la directividad.</p></div>
+<div><h3>4. El tamaño importa</h3><p>Un arreglo solo “apunta” bien frecuencias cuya longitud de onda λ = c / f es más chica que su largo. Por eso los graves se escapan del haz.</p></div>
+</div>
+</div></section>
+
+<section id="mic"><div class="w grid">
+<div>
+<canvas id="osc" aria-label="Forma de onda"></canvas>
+<p class="note">Forma de onda: presión del aire en el tiempo.</p>
+<canvas id="spec" aria-label="Espectro de frecuencias"></canvas>
+<p class="note">Espectro: cuánta energía hay en cada frecuencia (escala logarítmica, 50 Hz a 12 kHz). La zona clara es la banda que deja pasar el filtro.</p>
+</div>
+<div class="panel">
+<h2>Tu micrófono</h2>
+<p>Filtrá, amplificá y mirá el sonido real. Si tu dispositivo da dos canales (muchos celulares tienen dos micrófonos), podés apuntar un haz de verdad con el retardo estéreo.</p>
+<div class="row">
+<button id="micBtn" class="go">🎙 Activar micrófono</button>
+<button id="monBtn" aria-pressed="false">Escuchar salida</button>
+</div>
+<label for="micFile">…o analizá un audio grabado</label>
+<input type="file" id="micFile" accept="audio/*">
+<div id="micMsg" class="msg" hidden></div>
+<label for="lo">Filtro: desde <output id="loO"></output></label>
+<input type="range" id="lo" min="0" max="100" value="38" step="1">
+<label for="hi">Filtro: hasta <output id="hiO"></output></label>
+<input type="range" id="hi" min="0" max="100" value="80" step="1">
+<label for="gain">Amplificación <output id="gainO"></output></label>
+<input type="range" id="gain" min="0" max="40" value="12" step="1">
+<label for="sdel">Haz estéreo (retardo izquierda/derecha) <output id="sdelO"></output></label>
+<input type="range" id="sdel" min="-600" max="600" value="0" step="10">
+<label for="sdist">Distancia entre los dos micrófonos <output id="sdistO"></output></label>
+<input type="range" id="sdist" min="2" max="30" value="14" step="1">
+<p class="note" id="chInfo">Canales: sin señal todavía.</p>
+<p class="note">Usá auriculares al escuchar la salida: con parlante se acopla (el chillido de feedback). Un limitador protege tus oídos de picos.</p>
+</div>
+</div></section>
+
+<section id="parabola" class="sky"><div class="w grid">
+<div class="panel">
+<h2>Parábola: amplificación física</h2>
+<p>Un plato parabólico junta en su foco todo el sonido que llega de frente sobre su superficie, sin electrónica. La ganancia aproximada es <b>20·log₁₀(π·D/λ)</b>: crece con el diámetro y con la frecuencia.</p>
+<label for="dia">Diámetro del plato <output id="diaO"></output></label>
+<input type="range" id="dia" min="15" max="120" value="50" step="1">
+<div class="bars" id="parBars"></div>
+<p class="note">Cuando λ es mayor que el plato, la onda lo “rodea” y no hay ganancia (por eso suenan finitas las grabaciones con parábola).</p>
+</div>
+<div>
+<div class="big" id="parBig"></div>
+<p id="parTxt"></p>
+<h3>Micrófono escopeta</h3>
+<p>El tubo largo con ranuras de los micrófonos de cine hace lo mismo que el simulador pero con aire: el sonido de costado entra por muchas ranuras a destiempo y se cancela, el de frente suma.</p>
+</div>
+</div></section>
+
+<section id="laser-sec"><div class="w grid">
+<div>
+<canvas id="laser" aria-label="Animación de un micrófono láser: una ventana vibra y desvía un rayo hacia un sensor"></canvas>
+<p class="note">Movimiento muy exagerado: la ventana real se mueve nanómetros.</p>
+</div>
+<div class="panel">
+<h2>Micrófono láser</h2>
+<p>El sonido dentro de una habitación hace vibrar el vidrio como la membrana de un parlante. Un láser rebota en el vidrio y, al vibrar, el punto reflejado se mueve. Un sensor de luz convierte ese movimiento en señal eléctrica, y esa señal es otra vez el sonido.</p>
+<label for="lf">Frecuencia del sonido <output id="lfO"></output></label>
+<input type="range" id="lf" min="1" max="12" value="3" step="1">
+<label for="la">Volumen en la habitación <output id="laO"></output></label>
+<input type="range" id="la" min="0" max="100" value="60" step="1">
+<p>La palanca óptica amplifica: si el sensor está a 10 m, un giro diminuto del vidrio mueve el punto mucho más que el vidrio mismo. Los de laboratorio usan interferometría para medir nanómetros.</p>
+<p class="note">Para tu experimento: apuntá un puntero láser a un espejito pegado a un globo o a una lata con film estirado, y mirá el punto bailar con la música. Escuchar conversaciones ajenas sin permiso es ilegal; usalo solo con tus propios sonidos.</p>
+</div>
+</div></section>
+
+<section id="diy" class="sky"><div class="w">
+<h2>Hacelo en casa</h2>
+<div class="cards">
+<div class="panel"><h3>Parábola con un paraguas</h3><ol><li>Forrá un paraguas o una fuente ensaladera grande con papel aluminio.</li><li>Poné el celular con el micrófono mirando hacia el plato, en el foco (más o menos a ¼ del diámetro del centro, si es una parábola poco profunda).</li><li>Movelo hasta que un sonido lejano se escuche más fuerte en la sección “Tu micrófono”.</li></ol></div>
+<div class="panel"><h3>Cono de cartulina</h3><ol><li>Armá un cono de cartulina de 40 cm.</li><li>Poné el micrófono en la punta.</li><li>Compará el nivel apuntando al sonido y de costado. Funciona como una trompetilla al revés.</li></ol></div>
+<div class="panel"><h3>Arreglo de dos micrófonos</h3><ol><li>Usá un celular con dos micrófonos o dos micrófonos USB en estéreo.</li><li>Activá el micrófono arriba y medí la distancia entre ellos.</li><li>Mové el haz estéreo hasta que una persona que habla de costado suene más clara.</li></ol></div>
+</div>
+</div></section>
+
+<footer><div class="w">Hecho para aprender sobre ondas: la velocidad del sonido usada es 343 m/s (aire a 20 °C). El simulador calcula retardos reales por micrófono con Web Audio.</div></footer>
+
+<script>
+{
+const C=343, $=id=>document.getElementById(id);
+const logF=(v,a=50,b=12000)=>a*Math.pow(b/a,v/100);
+const fmtF=f=>f>=1000?(f/1000).toFixed(f>=10000?0:1)+' kHz':Math.round(f)+' Hz';
+const probe=document.createElement('i');probe.hidden=true;document.body.append(probe);
+const css=n=>{probe.style.color='var('+n+')';return getComputedStyle(probe).color||'#888'};
+let actx=null;
+const getCtx=()=>{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();return actx};
+
+/* ---------- Simulador de beamforming ---------- */
+const srcs=[
+ {name:'Voz',ang:0,f:700,col:'#ff4d2e'},
+ {name:'Pájaro',ang:-50,f:3200,col:'#2f8cff'},
+ {name:'Motor',ang:55,f:110,col:'#8a6bd1'}
+];
+const st={steer:0,n:8,d:.08,vf:1000,playing:false,ref:false};
+let sim=null, userBuf=null;
+
+function af(f,th){ // array factor normalizado 0..1
+ const k=2*Math.PI*f/C, s=Math.sin(th*Math.PI/180)-Math.sin(st.steer*Math.PI/180);
+ let re=0,im=0;
+ for(let m=0;m<st.n;m++){const x=(m-(st.n-1)/2)*st.d, p=k*x*s;re+=Math.cos(p);im+=Math.sin(p)}
+ return Math.hypot(re,im)/st.n;
+}
+const db=v=>Math.max(-40,20*Math.log10(v+1e-6));
+
+function makeSource(i,ctx){
+ const out=ctx.createGain(), stops=[];
+ if(i===0){
+  if(userBuf){const b=ctx.createBufferSource();b.buffer=userBuf;b.loop=true;b.connect(out);b.start();stops.push(b);out.gain.value=.9}
+  else{ // voz sintética: diente de sierra con formantes y sílabas
+   const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=140;
+   const vib=ctx.createOscillator(),vg=ctx.createGain();vib.frequency.value=3.1;vg.gain.value=25;vib.connect(vg).connect(o.frequency);
+   const f1=ctx.createBiquadFilter();f1.type='bandpass';f1.frequency.value=700;f1.Q.value=5;
+   const f2=ctx.createBiquadFilter();f2.type='bandpass';f2.frequency.value=1200;f2.Q.value=6;
+   const fm=ctx.createOscillator(),fg=ctx.createGain();fm.frequency.value=2.3;fg.gain.value=250;fm.connect(fg).connect(f1.frequency);
+   const syl=ctx.createGain();syl.gain.value=.5;const lfo=ctx.createOscillator(),lg=ctx.createGain();lfo.frequency.value=4;lg.gain.value=.5;lfo.connect(lg).connect(syl.gain);
+   o.connect(f1);o.connect(f2);f1.connect(syl);f2.connect(syl);syl.connect(out);out.gain.value=1.6;
+   [o,vib,fm,lfo].forEach(n=>{n.start();stops.push(n)});
+  }
+ }else if(i===1){ // pájaro: trinos programados
+  const o=ctx.createOscillator();o.type='sine';const g=ctx.createGain();g.gain.value=0;o.connect(g).connect(out);o.start();stops.push(o);out.gain.value=.35;
+  const sched=()=>{const t=ctx.currentTime+.05;for(let j=0;j<5;j++){const t0=t+j*.13;o.frequency.setValueAtTime(2600,t0);o.frequency.linearRampToValueAtTime(4000,t0+.08);g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(1,t0+.01);g.gain.linearRampToValueAtTime(0,t0+.09)}};
+  sched();const iv=setInterval(sched,1400);stops.push({stop:()=>clearInterval(iv)});
+ }else{ // motor
+  const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=110;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=500;
+  const am=ctx.createOscillator(),ag=ctx.createGain();am.frequency.value=18;ag.gain.value=.25;const g=ctx.createGain();g.gain.value=.75;am.connect(ag).connect(g.gain);
+  o.connect(lp).connect(g).connect(out);out.gain.value=.5;[o,am].forEach(n=>{n.start();stops.push(n)});
+ }
+ return {out,stops};
+}
+
+function delays(sAng){ // retardo total por micrófono para una fuente
+ const D0=(st.n*.2)/C+.001, s=Math.sin(sAng*Math.PI/180), s0=Math.sin(st.steer*Math.PI/180);
+ return Array.from({length:st.n},(_,m)=>{const x=(m-(st.n-1)/2)*st.d;return D0-x*s/C+x*s0/C});
+}
+
+function buildSim(){
+ const ctx=getCtx();
+ if(sim){sim.paths.forEach(p=>p.disconnect())}else{
+  const master=ctx.createGain();master.gain.value=.8;
+  const lim=ctx.createDynamicsCompressor();lim.threshold.value=-6;lim.ratio.value=20;
+  master.connect(lim).connect(ctx.destination);
+  const beam=ctx.createGain(),ref=ctx.createGain();beam.connect(master);ref.connect(master);
+  const s=srcs.map((_,i)=>makeSource(i,ctx));
+  sim={ctx,master,beam,ref,s,paths:[],dl:[]};
+ }
+ sim.paths=[];sim.dl=[];
+ sim.s.forEach((src,i)=>{
+  const ds=delays(srcs[i].ang), row=[];
+  ds.forEach(t=>{const d=ctx.createDelay(.1);d.delayTime.value=t;const g=ctx.createGain();g.gain.value=1/st.n;src.out.connect(d);d.connect(g).connect(sim.beam);sim.paths.push(d,g);row.push(d)});
+  const rd=ctx.createDelay(.1);rd.delayTime.value=ds[0];src.out.connect(rd).connect(sim.ref);sim.paths.push(rd);
+  sim.dl.push(row);
+ });
+ sim.s.forEach(src=>{/* reconectar salidas antiguas ya ocurrió en connect */});
+ setMix();
+}
+function setMix(){if(!sim)return;const t=sim.ctx.currentTime;sim.beam.gain.setTargetAtTime(st.ref?0:1,t,.03);sim.ref.gain.setTargetAtTime(st.ref?1:0,t,.03)}
+function updDelays(){
+ if(!sim)return;const t=sim.ctx.currentTime;
+ sim.dl.forEach((row,i)=>{const ds=delays(srcs[i].ang);row.forEach((d,m)=>d.delayTime.setTargetAtTime(ds[m],t,.02))});
+}
+function rebuildSources(){ // al cambiar la cantidad de mics hay que desconectar las salidas
+ if(!sim)return;sim.s.forEach(s=>s.out.disconnect());buildSim();
+}
+function stopSim(){if(!sim)return;sim.s.forEach(s=>s.stops.forEach(n=>{try{n.stop()}catch(e){}}));sim.master.disconnect();sim=null}
+
+$('simPlay').onclick=()=>{
+ if(st.playing){stopSim();st.playing=false;$('simPlay').textContent='▶ Escuchar'}
+ else{buildSim();st.playing=true;$('simPlay').textContent='■ Detener'}
+};
+$('simRef').onclick=e=>{st.ref=!st.ref;e.currentTarget.setAttribute('aria-pressed',st.ref);setMix();draw()};
+$('upl').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{userBuf=await getCtx().decodeAudioData(await f.arrayBuffer());srcs[0].name='Tu audio';srcs[0].f=1000;
+  if(st.playing){stopSim();buildSim()}draw()}catch(err){e.target.value='';srcs[0].name='Voz'}
+};
+const inputs=()=>{
+ st.steer=+$('steer').value;$('steerO').textContent=st.steer+'°';
+ const n=+$('nmic').value, d=$('space').value/100, ch=n!==st.n||d!==st.d;
+ st.n=n;st.d=d;$('nmicO').textContent=n;$('spaceO').textContent=Math.round(d*100)+' cm (largo total '+Math.round((n-1)*d*100)+' cm)';
+ st.vf=logF(+$('viewf').value,100,8000);$('viewfO').textContent=fmtF(st.vf)+' · λ = '+(C/st.vf*100).toFixed(C/st.vf<1?0:0)+' cm';
+ if(ch&&st.playing)rebuildSources();else updDelays();
+ draw();
+};
+['steer','nmic','space','viewf'].forEach(id=>$(id).addEventListener('input',inputs));
+
+const cv=$('scene'),cx=cv.getContext('2d');let W=0,H=0,dpr=1,drag=null,phase=0;
+function geo(){const ox=W/2,oy=H*.78,R=Math.min(W*.46,H*.7);return{ox,oy,R}}
+function srcPos(a){const {ox,oy,R}=geo(),r=R*.88;return[ox+r*Math.sin(a*Math.PI/180),oy-r*Math.cos(a*Math.PI/180)]}
+function size(){dpr=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0);draw()}
+function draw(){
+ if(!W)return;const {ox,oy,R}=geo(),ink=css('--ink'),mut=css('--mut'),line=css('--line');
+ cx.clearRect(0,0,W,H);
+ // ondas de cada fuente
+ srcs.forEach(s=>{const [x,y]=srcPos(s.ang);cx.strokeStyle=s.col;for(let k=0;k<4;k++){const r=((phase*40+k*R*.25)%(R*1.0));cx.globalAlpha=.16*(1-r/R);cx.beginPath();cx.arc(x,y,r,0,7);cx.stroke()}});
+ cx.globalAlpha=1;
+ // guías polares
+ cx.strokeStyle=line;cx.lineWidth=1;[.33,.66,1].forEach(f=>{cx.beginPath();cx.arc(ox,oy,R*f,Math.PI,2*Math.PI);cx.stroke()});
+ cx.fillStyle=mut;cx.font='13px Archivo,sans-serif';cx.textAlign='center';
+ [-90,-60,-30,0,30,60,90].forEach(a=>{const r=R+14;cx.fillText(a+'°',ox+r*Math.sin(a*Math.PI/180),oy-r*Math.cos(a*Math.PI/180)+4)});
+ cx.fillText('−20 dB',ox+R*.33+18,oy+16);cx.fillText('0 dB',ox+R+10,oy+16);
+ // patrón polar (dB, -30..0)
+ cx.beginPath();
+ for(let a=-90;a<=90;a+=1){const g=st.ref?1:af(st.vf,a),r=R*Math.max(0,(db(g)+30)/30),x=ox+r*Math.sin(a*Math.PI/180),y=oy-r*Math.cos(a*Math.PI/180);a===-90?cx.moveTo(x,y):cx.lineTo(x,y)}
+ cx.closePath();cx.fillStyle='rgba(255,77,46,.28)';cx.fill();cx.strokeStyle='#ff4d2e';cx.lineWidth=2;cx.stroke();
+ // dirección del haz
+ if(!st.ref){cx.setLineDash([6,6]);cx.beginPath();cx.moveTo(ox,oy);cx.lineTo(ox+R*Math.sin(st.steer*Math.PI/180),oy-R*Math.cos(st.steer*Math.PI/180));cx.strokeStyle=ink;cx.lineWidth=1.5;cx.stroke();cx.setLineDash([])}
+ // micrófonos
+ const span=Math.min(W*.8,Math.max(40,(st.n-1)*st.d*600)),step=st.ref?0:span/(st.n-1);
+ cx.fillStyle=ink;(st.ref?[0]:Array.from({length:st.n},(_,m)=>(m-(st.n-1)/2)*step)).forEach(x=>{cx.beginPath();cx.arc(ox+x,oy,5,0,7);cx.fill()});
+ cx.fillStyle=mut;cx.fillText(st.ref?'1 micrófono':st.n+' micrófonos (escala ampliada)',ox,oy+34);
+ // fuentes
+ srcs.forEach(s=>{const [x,y]=srcPos(s.ang);cx.fillStyle=s.col;cx.beginPath();cx.arc(x,y,15,0,7);cx.fill();cx.fillStyle='#fff';cx.font='600 12px Archivo,sans-serif';cx.fillText(s.name[0],x,y+4);cx.fillStyle=ink;cx.font='600 13px Archivo,sans-serif';cx.fillText(s.name,x,y-22)});
+ // barras por fuente
+ $('srcBars').innerHTML=srcs.map(s=>{const g=st.ref?0:db(af(s.f,s.ang));return`<div class="bar"><span>${s.name} · ${fmtF(s.f)}</span><span class="track"><i style="width:${(g+40)/40*100}%;background:${s.col}"></i></span><b>${(Math.round(g)||0)} dB</b></div>`}).join('');
+}
+const angAt=e=>{const r=cv.getBoundingClientRect(),{ox,oy}=geo(),x=e.clientX-r.left-ox,y=oy-(e.clientY-r.top);return Math.max(-90,Math.min(90,Math.round(Math.atan2(x,Math.max(y,1))*180/Math.PI)))};
+cv.addEventListener('pointerdown',e=>{
+ const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+ drag=srcs.findIndex(s=>{const [x,y]=srcPos(s.ang);return Math.hypot(px-x,py-y)<26});
+ cv.setPointerCapture(e.pointerId);
+ if(drag<0){$('steer').value=angAt(e);inputs()}
+});
+cv.addEventListener('pointermove',e=>{if(drag===null)return;const a=angAt(e);if(drag>=0){srcs[drag].ang=a;updDelays();draw()}else{$('steer').value=a;inputs()}});
+cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
+const roScene=new ResizeObserver(size);roScene.observe(cv);
+const still=matchMedia('(prefers-reduced-motion: reduce)');
+const tick=()=>{if(!still.matches){phase+=.016;draw()}requestAnimationFrame(tick)};
+
+/* ---------- Tu micrófono ---------- */
+const mc={};let micStream=null,fileSrc=null,chans=1;
+function chain(){
+ if(mc.in)return;const ctx=getCtx();
+ mc.in=ctx.createGain();mc.split=ctx.createChannelSplitter(2);mc.dl=ctx.createDelay(.01);mc.dr=ctx.createDelay(.01);mc.sum=ctx.createGain();mc.sum.gain.value=.5;
+ mc.in.connect(mc.split);mc.split.connect(mc.dl,0);mc.split.connect(mc.dr,1);mc.dl.connect(mc.sum);mc.dr.connect(mc.sum);
+ mc.hp=ctx.createBiquadFilter();mc.hp.type='highpass';mc.lp=ctx.createBiquadFilter();mc.lp.type='lowpass';
+ mc.g=ctx.createGain();mc.lim=ctx.createDynamicsCompressor();mc.lim.threshold.value=-10;mc.lim.ratio.value=20;mc.lim.attack.value=.002;
+ mc.an=ctx.createAnalyser();mc.an.fftSize=4096;mc.an.smoothingTimeConstant=.7;mc.mon=ctx.createGain();mc.mon.gain.value=0;
+ mc.sum.connect(mc.hp).connect(mc.lp).connect(mc.g).connect(mc.lim).connect(mc.an);mc.lim.connect(mc.mon).connect(ctx.destination);
+ micParams();
+}
+function micParams(){
+ const lo=logF(+$('lo').value),hi=logF(+$('hi').value),gdb=+$('gain').value,us=+$('sdel').value,dist=$('sdist').value/100;
+ $('loO').textContent=fmtF(lo);$('hiO').textContent=fmtF(hi);$('gainO').textContent='+'+gdb+' dB (×'+Math.pow(10,gdb/20).toFixed(1)+')';
+ const s=C*us/1e6/dist, ang=Math.abs(s)<=1?Math.round(Math.asin(s)*180/Math.PI)+'°':'fuera de rango';
+ $('sdelO').textContent=us+' µs → '+ang;$('sdistO').textContent=Math.round(dist*100)+' cm';
+ if(!mc.in)return;const t=actx.currentTime;
+ mc.hp.frequency.setTargetAtTime(Math.min(lo,hi*.9),t,.02);mc.lp.frequency.setTargetAtTime(hi,t,.02);mc.g.gain.setTargetAtTime(Math.pow(10,gdb/20),t,.02);
+ const base=.002;mc.dl.delayTime.setTargetAtTime(base+Math.max(0,us)/1e6,t,.02);mc.dr.delayTime.setTargetAtTime(base+Math.max(0,-us)/1e6,t,.02);
+}
+['lo','hi','gain','sdel','sdist'].forEach(id=>$(id).addEventListener('input',micParams));
+const say=t=>{const m=$('micMsg');m.hidden=!t;m.textContent=t||''};
+function setMon(on){$('monBtn').setAttribute('aria-pressed',on);if(mc.mon)mc.mon.gain.setTargetAtTime(on?1:0,actx.currentTime,.03)}
+$('monBtn').onclick=()=>{chain();setMon($('monBtn').getAttribute('aria-pressed')!=='true')};
+function stopInputs(){if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null}if(fileSrc){try{fileSrc.stop()}catch(e){}fileSrc=null}mc.node&&mc.node.disconnect();$('micBtn').textContent='🎙 Activar micrófono'}
+$('micBtn').onclick=async()=>{
+ if(micStream){stopInputs();return}
+ chain();say('');
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error('sin api');
+  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:2}}});
+  stopInputsKeep();
+  const tr=micStream.getAudioTracks()[0],set=tr.getSettings?tr.getSettings():{};chans=set.channelCount||1;
+  mc.node=actx.createMediaStreamSource(micStream);
+  if(chans<2){const up=actx.createChannelMerger(2);mc.node.connect(up,0,0);mc.node.connect(up,0,1);mc.node=up}
+  mc.node.connect(mc.in);
+  $('chInfo').textContent=chans>=2?'Canales: 2 (estéreo). El haz estéreo funciona de verdad.':'Canales: 1 (mono). El navegador da un solo micrófono, así que el haz estéreo no cambia nada; probá filtros y ganancia, o una parábola.';
+  $('micBtn').textContent='■ Detener micrófono';
+ }catch(e){
+  micStream=null;
+  say('El navegador no dio acceso al micrófono. Dentro de la vista de Claude está bloqueado por seguridad: abrí esta misma página como archivo independiente desde un sitio https (o localhost), o subí un audio grabado acá abajo.');
+ }
+};
+function stopInputsKeep(){if(fileSrc){try{fileSrc.stop()}catch(e){}fileSrc=null}}
+$('micFile').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;chain();
+ try{
+  const buf=await actx.decodeAudioData(await f.arrayBuffer());
+  if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;$('micBtn').textContent='🎙 Activar micrófono'}
+  stopInputsKeep();mc.node&&mc.node.disconnect();
+  fileSrc=actx.createBufferSource();fileSrc.buffer=buf;fileSrc.loop=true;
+  chans=buf.numberOfChannels;let n=fileSrc;
+  if(chans<2){const up=actx.createChannelMerger(2);fileSrc.connect(up,0,0);fileSrc.connect(up,0,1);n=up}
+  n.connect(mc.in);mc.node=n;fileSrc.start();setMon(true);say('');
+  $('chInfo').textContent='Audio: '+(chans>=2?'estéreo, el haz estéreo funciona.':'mono.')+' Duración '+buf.duration.toFixed(1)+' s, en bucle.';
+ }catch(err){say('No pude leer ese archivo de audio. Probá con MP3, WAV u OGG.')}
+};
+const osc=$('osc'),oc=osc.getContext('2d'),sp=$('spec'),sc=sp.getContext('2d');
+function fit(c,x){const d=devicePixelRatio||1;c.width=c.clientWidth*d;c.height=c.clientHeight*d;x.setTransform(d,0,0,d,0,0)}
+const roMic=new ResizeObserver(()=>{fit(osc,oc);fit(sp,sc)});roMic.observe(osc);roMic.observe(sp);
+let td=null,fd=null;
+function micDraw(){
+ const w=osc.clientWidth,h=osc.clientHeight,ink=css('--ink'),mut=css('--mut');
+ oc.clearRect(0,0,w,h);sc.clearRect(0,0,sp.clientWidth,sp.clientHeight);
+ if(mc.an){
+  td=td||new Float32Array(mc.an.fftSize);fd=fd||new Float32Array(mc.an.frequencyBinCount);
+  mc.an.getFloatTimeDomainData(td);mc.an.getFloatFrequencyData(fd);
+  oc.beginPath();for(let i=0;i<td.length;i+=4){const x=i/td.length*w,y=h/2-td[i]*h*.45;i?oc.lineTo(x,y):oc.moveTo(x,y)}oc.strokeStyle='#ff4d2e';oc.lineWidth=2;oc.stroke();
+  let rms=0;for(const v of td)rms+=v*v;rms=Math.sqrt(rms/td.length);
+  oc.fillStyle=ink;oc.font='13px Archivo,sans-serif';oc.fillText('nivel '+db(rms).toFixed(0)+' dBFS',10,18);
+  const sw=sp.clientWidth,sh=sp.clientHeight,lo=+$('lo').value,hi=+$('hi').value;
+  sc.fillStyle='rgba(255,77,46,.12)';sc.fillRect(lo/100*sw,0,(hi-lo)/100*sw,sh);
+  const nyq=actx.sampleRate/2;sc.fillStyle=ink;
+  for(let px=0;px<sw;px+=3){const f=logF(px/sw*100),b=Math.min(fd.length-1,Math.round(f/nyq*fd.length)),v=Math.max(0,(fd[b]+100)/80);sc.fillRect(px,sh-v*sh,2,v*sh)}
+  sc.fillStyle=mut;[100,1000,10000].forEach(f=>{const x=Math.log(f/50)/Math.log(12000/50)*sw;sc.fillText(fmtF(f),x+3,14)});
+ }else{oc.fillStyle=mut;oc.font='15px Archivo,sans-serif';oc.fillText('Activá el micrófono o subí un audio',12,h/2)}
+ requestAnimationFrame(micDraw);
+}
+
+/* ---------- Parábola ---------- */
+function par(){
+ const D=$('dia').value/100;$('diaO').textContent=Math.round(D*100)+' cm';
+ const fs=[250,500,1000,2000,4000,8000];
+ const g=f=>Math.max(0,20*Math.log10(Math.PI*D/(C/f)));
+ $('parBars').innerHTML=fs.map(f=>`<div class="bar"><span>${fmtF(f)}</span><span class="track"><i style="width:${Math.min(100,g(f)/40*100)}%"></i></span><b>+${g(f).toFixed(0)} dB</b></div>`).join('');
+ const g2=g(2000);$('parBig').textContent='+'+g2.toFixed(0)+' dB a 2 kHz';
+ $('parTxt').textContent='Con un plato de '+Math.round(D*100)+' cm, un sonido de 2 kHz llega unas '+Math.round(Math.pow(10,g2/20))+' veces más fuerte en amplitud al foco, como si estuvieras '+Math.round(Math.pow(10,g2/20))+' veces más cerca de la fuente.';
+}
+$('dia').addEventListener('input',par);
+
+/* ---------- Láser ---------- */
+const lz=$('laser'),lc=lz.getContext('2d');const roL=new ResizeObserver(()=>fit(lz,lc));roL.observe(lz);
+let lt=0;
+function laser(){
+ const w=lz.clientWidth,h=lz.clientHeight,f=+$('lf').value,a=$('la').value/100,ink=css('--ink'),mut=css('--mut');
+ $('lfO').textContent=f*100+' Hz (animación en cámara lenta)';$('laO').textContent=Math.round(a*100)+'%';
+ if(!still.matches)lt+=.016;
+ lc.clearRect(0,0,w,h);
+ const wx=w*.62,tilt=a*.06*Math.sin(lt*f*2);
+ // habitación y persona
+ lc.fillStyle=mut;lc.font='13px Archivo,sans-serif';lc.fillText('habitación',wx+16,18);
+ lc.beginPath();lc.arc(w*.85,h*.42,12,0,7);lc.fill();lc.fillRect(w*.85-9,h*.42+14,18,34);
+ for(let k=1;k<4;k++){const r=k*18+((lt*f*30)%18);lc.globalAlpha=.4;lc.strokeStyle=mut;lc.beginPath();lc.arc(w*.85-14,h*.42,r,Math.PI*.7,Math.PI*1.3);lc.stroke()}lc.globalAlpha=1;
+ // vidrio (gira apenas)
+ lc.save();lc.translate(wx,h/2);lc.rotate(tilt);lc.fillStyle='rgba(47,140,255,.35)';lc.fillRect(-4,-h*.38,8,h*.76);lc.restore();
+ // láser incidente y reflejado
+ const sx=12,sy=h*.2,hit=[wx,h/2];
+ const inc=Math.atan2(hit[1]-sy,hit[0]-sx),ref=Math.PI-inc+2*(-tilt)+Math.PI*0; // reflexión en espejo vertical
+ const rx=Math.cos(Math.PI-inc-2*tilt),ry=Math.sin(Math.PI-inc-2*tilt);
+ const dx=14,t=(dx-hit[0])/(-Math.abs(rx))*-1;const len=(hit[0]-dx)/Math.abs(rx),py=hit[1]+ry*len;
+ lc.strokeStyle='#ff2020';lc.lineWidth=2;lc.beginPath();lc.moveTo(sx+20,sy);lc.lineTo(hit[0],hit[1]);lc.lineTo(dx,py);lc.stroke();
+ lc.fillStyle=ink;lc.fillRect(0,sy-7,22,14);lc.fillText('láser',4,sy-12);
+ const by=h*.8;lc.fillRect(0,by-h*.12,10,h*.24);lc.fillText('sensor',14,by+h*.12+14);
+ lc.fillStyle='#ff2020';lc.beginPath();lc.arc(dx,py,5,0,7);lc.fill();
+ requestAnimationFrame(laser);
+}
+
+inputs();par();micParams();size();
+requestAnimationFrame(tick);requestAnimationFrame(micDraw);requestAnimationFrame(laser);
+}
+</script>
+</body>
+</html>
