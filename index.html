@@ -187,20 +187,32 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <div class="panel">
 <h2>Varios celulares en grupo</h2>
 <p>Repartí de 2 a 8 celulares por la habitación. Cada uno emite un pitido con su propia “firma” mientras todos graban: con eso la app mide la distancia entre cada par de celulares (con unos centímetros de error), sincroniza sus relojes, dibuja el mapa y busca de dónde viene la voz.</p>
-<h3>1. En cada celular</h3>
+<h3>1. Armá la sala</h3>
+<p class="note">Un celular crea la sala y los demás se unen con el código. Cuando estén todos, el que creó la sala toca “Sincronizar y grabar” y todos arrancan juntos. Al final las grabaciones se juntan solas en el celular que creó la sala.</p>
+<div class="row"><button id="sNew" class="go">Crear sala</button></div>
+<div class="row" style="align-items:flex-end"><div style="flex:1;min-width:120px"><label for="sCode">Código de la sala</label><input id="sCode" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" style="width:100%;font:800 22px Archivo,sans-serif;letter-spacing:.2em;text-transform:uppercase;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)"></div><button id="sJoin">Unirme</button></div>
+<div id="sBox" hidden>
+<p id="sInfo" style="font-size:18px;font-weight:700;margin:12px 0 4px"></p>
+<p class="note" id="sList"></p>
+<div class="row"><button id="sShare" hidden>Compartir enlace</button><button id="sGo" class="go" hidden disabled>Sincronizar y grabar</button><button id="sStop" hidden>■ Detener y juntar</button></div>
+</div>
+<p class="note" id="sT" aria-live="polite"></p>
+<p class="note">La sala usa WebRTC: el audio va directo de celular a celular y un servidor público gratuito (PeerJS) solo los presenta. Hace falta internet en todos. Subí el volumen al máximo. Cada celular pita en su turno y después del último pitido suena lo que querés escuchar.</p>
+<details style="margin-top:10px"><summary>Sin internet: modo manual</summary>
 <label for="gNum">Número de este celular</label>
 <select id="gNum"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
 <ol class="note">
 <li>Subí el volumen al máximo y elegí un número distinto en cada celular.</li>
 <li>Tocá “Grabar en grupo” en todos, con menos de 3 segundos de diferencia.</li>
 <li>Cada celular pita en su turno (a los 6 s, más 2 s por número). Después del último pitido, que suene lo que querés escuchar.</li>
-<li>Detené y descargá la grabación de cada celular.</li>
+<li>Detené y descargá la grabación de cada celular, y cargalas todas juntas acá abajo.</li>
 </ol>
 <div class="row"><button id="gRec" class="go">● Grabar en grupo</button><button id="gDl" disabled>Descargar mi grabación</button></div>
 <p class="note" id="gT"></p>
-<h3>2. En un solo celular o computadora</h3>
 <label for="gFiles">Cargá todas las grabaciones del grupo juntas</label>
 <input type="file" id="gFiles" accept="audio/*" multiple>
+</details>
+<h3>2. Resultado</h3>
 <div id="gMsg" class="msg" hidden></div>
 <div id="gOut"></div>
 <div class="row"><button id="gBest" disabled>▶ Mejor celular</button><button id="gSum" disabled>▶ Suma alineada</button></div>
@@ -948,26 +960,35 @@ function sgTick(){
 function fit(c,x){const d=devicePixelRatio||1;c.width=c.clientWidth*d;c.height=c.clientHeight*d;x.setTransform(d,0,0,d,0,0)}
 
 /* Interfaz del grupo */
-let gTimer=null,gBuf=null,gRes=null;
+let gTimer=null,gBuf=null,gRes=null,gRoom=null;
 const gSay=t=>{const m=$('gMsg');m.hidden=!t;m.textContent=t||''};
-$('gRec').onclick=async()=>{
- if(mode==='grp'){mode='idle';clearInterval(gTimer);$('gRec').textContent='● Grabar en grupo';const [L]=joinChunks();gBuf={x:L,fs:actx.sampleRate,k:+$('gNum').value};$('gDl').disabled=false;$('gT').textContent=(L.length/gBuf.fs).toFixed(0)+' s grabados. Descargala y juntá las de todos en un solo dispositivo.';return}
- if(mode!=='idle')return;stopPlay();
- if(!await ensureMic())return;
- const k=+$('gNum').value-1,tb=G_START+G_STEP*k,t0=performance.now();let beeped=false;chunks=[];mode='grp';$('gRec').textContent='■ Detener';
+// grabación en grupo: k = número (desde 0), N = cantidad de celulares si se conoce
+function gStart(k,N){
+ const tb=G_START+G_STEP*k,last=G_START+G_STEP*((N||8)-1)+1,t0=performance.now(),out=gRoom?$('sT'):$('gT');let beeped=false;chunks=[];mode='grp';$('gRec').textContent='■ Detener';document.dispatchEvent(new Event('grupo-graba'));
  gTimer=setInterval(()=>{const t=(performance.now()-t0)/1000;
   if(!beeped&&t>=tb){beeped=true;playChirp(GB[k][0],GB[k][1],G_T)}
-  const last=G_START+G_STEP*7+1;$('gT').textContent=t<tb?'Grabando. Tu pitido sale en '+Math.ceil(tb-t)+' s.':t<last?'Grabando. Esperá los pitidos de los demás ('+Math.ceil(last-t)+' s).':'Grabando '+t.toFixed(0)+' s. Ahora puede sonar lo que querés escuchar.';
-  if(t>180)$('gRec').click()},200);
+  out.textContent=t<tb?'Grabando. Tu pitido sale en '+Math.ceil(tb-t)+' s.':t<last?'Grabando. Esperá los pitidos de los demás ('+Math.ceil(last-t)+' s).':'Grabando '+t.toFixed(0)+' s. Ahora puede sonar lo que querés escuchar.';
+  if(t>180){if(gRoom&&gRoom.host)$('sStop').click();else if(!gRoom)$('gRec').click()}},200);
+}
+function gStop(k){mode='idle';clearInterval(gTimer);$('gRec').textContent='● Grabar en grupo';const [L]=joinChunks();gBuf={x:L,fs:actx.sampleRate,k:k+1};$('gDl').disabled=false;return gBuf}
+$('gRec').onclick=async()=>{
+ if(mode==='grp'){if(gRoom)return;const g=gStop(+$('gNum').value-1);$('gT').textContent=(g.x.length/g.fs).toFixed(0)+' s grabados. Descargala y juntá las de todos en un solo dispositivo.';return}
+ if(mode!=='idle')return;stopPlay();
+ if(!await ensureMic())return;
+ gStart(+$('gNum').value-1);
 };
 $('gDl').onclick=()=>{if(!gBuf)return;const b=getCtx().createBuffer(1,gBuf.x.length,gBuf.fs);b.getChannelData(0).set(gBuf.x);save(b,'grupo-celular-'+gBuf.k+'.wav')};
 $('gFiles').onchange=async e=>{
  const fl=[...e.target.files];if(fl.length<2){gSay('Cargá al menos dos grabaciones del grupo.');return}
  gSay('');$('gOut').innerHTML='<p class="note">Analizando '+fl.length+' grabaciones…</p>';await sleep(40);
+ try{const ctx=getCtx(),xs=[];for(const f of fl){const b=await ctx.decodeAudioData(await f.arrayBuffer());xs.push(b.getChannelData(0).slice())}
+  await gAnalyze(xs,ctx.sampleRate)}catch(err){gSay('No pude analizar las grabaciones: '+(err&&err.message||err));$('gOut').innerHTML=''}
+};
+async function gAnalyze(xs,fs,N){
+ gSay('');$('gOut').innerHTML='<p class="note">Analizando '+xs.length+' grabaciones…</p>';await sleep(40);
  try{
-  const ctx=getCtx(),fs=ctx.sampleRate,xs=[];for(const f of fl){const b=await ctx.decodeAudioData(await f.arrayBuffer());xs.push(b.getChannelData(0).slice())}
-  const dets=xs.map(x=>gDetect(x,fs)),ids=dets.map(d=>d.own);
-  if(new Set(ids).size<ids.length){gSay('Dos grabaciones tienen el mismo pitido propio: ¿cargaste dos veces el mismo archivo o dos celulares tenían el mismo número?');$('gOut').innerHTML='';return}
+  const dets=xs.map(x=>gDetect(x,fs,N||GB.length)),ids=dets.map(d=>d.own);
+  if(new Set(ids).size<ids.length){gSay(N?'No se oyeron bien los pitidos de todos los celulares. Subí el volumen al máximo, acercalos (a menos de 10 m entre sí) y volvé a grabar.':'Dos grabaciones tienen el mismo pitido propio: ¿cargaste dos veces el mismo archivo o dos celulares tenían el mismo número?');$('gOut').innerHTML='';return}
   const geo=gGeometry(dets);await sleep(20);
   const den=y=>stft(y,fs,{auto:true,preset:'voz',nr:80}).y,cb=gCombine(xs,fs,geo,null,den);
   gRes={xs,fs,geo,cb};
@@ -978,7 +999,78 @@ $('gFiles').onchange=async e=>{
    +'<p class="note">Mejor señal: '+name(cb.ref)+'.'+(miss.length?' Quedaron afuera de la suma: '+miss.map(name).join(', ')+' (no se pudo sincronizar su reloj).':'')+(cb.loc?' La voz parece venir del punto marcado con la estrella.':' Con menos de 3 celulares ubicados no se puede dibujar el mapa.')+'</p>';
   $('gBest').disabled=$('gSum').disabled=false;gDraw();
  }catch(err){gSay('No pude analizar las grabaciones: '+(err&&err.message||err));$('gOut').innerHTML=''}
+}
+/* Sala: unirse y arrancar juntos (PeerJS sobre WebRTC) */
+const PEERJS='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js',S_PRE='micdir-sala-';
+let peerLib=null;
+function loadPeer(){if(window.Peer)return Promise.resolve();if(peerLib)return peerLib;
+ peerLib=new Promise((ok,ko)=>{const s=document.createElement('script');s.src=PEERJS;s.onload=ok;s.onerror=()=>{peerLib=null;ko(new Error('no pude cargar la librería de conexión'))};document.head.appendChild(s)});return peerLib}
+const sSay=t=>{$('sT').textContent=t||''};
+const sCodeNew=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';const r=crypto.getRandomValues(new Uint8Array(4));for(const v of r)c+=A[v%A.length];return c};
+const i16=x=>{const y=new Int16Array(x.length);for(let i=0;i<x.length;i++)y[i]=Math.max(-32767,Math.min(32767,Math.round(x[i]*32767)));return y.buffer};
+const f32=b=>{const y=new Int16Array(b),x=new Float32Array(y.length);for(let i=0;i<y.length;i++)x[i]=y[i]/32767;return x};
+function sUI(){const R=gRoom;$('sBox').hidden=!R;if(!R)return;
+ $('sInfo').textContent=R.host?'Sala '+R.code+' · sos el celular 1':'Sala '+R.code+' · sos el celular '+(R.k+1);
+ $('sShare').hidden=!R.host;$('sGo').hidden=!R.host||R.rec;$('sStop').hidden=!R.host||!R.rec;
+ if(R.host){const g=R.guests.filter(g=>g.open);$('sList').textContent='En la sala: celular 1 (este)'+g.map(g=>', celular '+(g.k+1)).join('');$('sGo').disabled=!g.length}
+ else $('sList').textContent=R.rec?'':'Esperando a que el celular 1 toque “Sincronizar y grabar”. No cierres ni bloquees la pantalla.'}
+function sClose(){if(gRoom&&gRoom.peer)try{gRoom.peer.destroy()}catch(e){}gRoom=null;sUI()}
+function sFail(e){const m=String(e&&e.type||e&&e.message||e);
+ sSay(m==='unavailable-id'?'Ese código ya está en uso. Probá crear la sala de nuevo.':m==='peer-unavailable'?'No encontré esa sala. Revisá el código y que el celular 1 siga con la página abierta.':m==='network'||m==='server-error'||/librería/.test(m)?'No me pude conectar al servidor de salas. Revisá internet o usá el modo manual.':'Se cortó la conexión de la sala ('+m+'). Podés usar el modo manual.')}
+function sPeer(id){return loadPeer().then(()=>new Promise((ok,ko)=>{const p=new Peer(id,window.PEER_OPTS||{debug:0});
+ const to=setTimeout(()=>ko(new Error('network')),15000);p.on('open',()=>{clearTimeout(to);ok(p)});p.on('error',e=>{clearTimeout(to);ko(e)})}))}
+// Anfitrión
+$('sNew').onclick=async()=>{
+ if(mode!=='idle')return;if(!await ensureMic())return;sClose();sSay('Creando la sala…');
+ const code=sCodeNew();let peer;try{peer=await sPeer(S_PRE+code)}catch(e){sFail(e);return}
+ const R=gRoom={host:true,code,peer,k:0,guests:[],rec:false,got:{}};sSay('Pasales el código '+code+' a los demás (o tocá “Compartir enlace”).');
+ peer.on('error',e=>{if(e.type!=='peer-unavailable')sFail(e)});
+ peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
+ peer.on('connection',c=>{c.on('open',()=>{
+   if(R.rec||R.guests.filter(g=>g.open).length>=GB.length-1){c.send({t:'lleno'});setTimeout(()=>c.close(),500);return}
+   const used=new Set([0,...R.guests.filter(g=>g.open).map(g=>g.k)]);let k=1;while(used.has(k))k++;
+   const g={c,k,open:true};R.guests.push(g);c.send({t:'num',k});sUI()});
+  c.on('data',m=>{const g=R.guests.find(g=>g.c===c);if(!g)return;
+   if(m.t==='ping')c.send({t:'pong',a:m.a,h:performance.now()});
+   else if(m.t==='audio'){R.got[g.k]={x:f32(m.d),fs:m.fs};sCollect()}});
+  c.on('close',()=>{const g=R.guests.find(g=>g.c===c);if(g){g.open=false;if(R.wait&&!R.got[g.k])sCollect()}sUI()})});
+ sUI();
 };
+$('sShare').onclick=async()=>{const u=location.origin+location.pathname+'?sala='+gRoom.code+'#grupo';
+ try{if(navigator.share){await navigator.share({title:'Micrófono direccional',text:'Unite a la sala '+gRoom.code,url:u});return}}catch(e){}
+ try{await navigator.clipboard.writeText(u);sSay('Enlace copiado: '+u)}catch(e){sSay('Enlace: '+u)}};
+$('sGo').onclick=()=>{const R=gRoom;if(!R||R.rec||mode!=='idle')return;stopPlay();
+ const g=R.guests.filter(g=>g.open),N=Math.max(...g.map(g=>g.k),0)+1,at=performance.now()+1500;R.N=N;R.rec=true;R.got={};
+ g.forEach(x=>x.c.send({t:'start',at,N}));sSay('Arrancando todos juntos…');sUI();setTimeout(()=>gStart(0,N),1500)};
+$('sStop').onclick=()=>{const R=gRoom;if(!R||!R.rec)return;R.rec=false;const b=gStop(0);R.got[0]={x:b.x,fs:b.fs};R.wait=true;
+ R.guests.filter(g=>g.open).forEach(g=>g.c.send({t:'stop'}));sUI();sCollect()};
+function sCollect(){const R=gRoom;if(!R||!R.wait)return;const need=R.guests.filter(g=>g.open&&!R.got[g.k]).length;
+ if(need){sSay('Juntando grabaciones… faltan '+need+'.');return}
+ R.wait=false;const ks=Object.keys(R.got).map(Number).sort((a,b)=>a-b);if(ks.length<2){sSay('Solo llegó una grabación.');return}
+ const fs=R.got[0].fs,xs=ks.map(k=>R.got[k].fs===fs?R.got[k].x:null);
+ sSay('Llegaron '+ks.length+' grabaciones.');
+ (async()=>{for(let i=0;i<xs.length;i++)if(!xs[i])xs[i]=await resample(R.got[ks[i]].x,R.got[ks[i]].fs,fs);gAnalyze(xs,fs,R.N)})()}
+// Invitado
+async function sJoin(){
+ if(mode!=='idle')return;const code=$('sCode').value.trim().toUpperCase();if(!/^[A-Z]{4}$/.test(code)){sSay('El código tiene 4 letras.');return}
+ if(!await ensureMic())return;sClose();sSay('Conectando…');
+ let peer;try{peer=await sPeer()}catch(e){sFail(e);return}
+ const R=gRoom={host:false,code,peer,k:null,rec:false,off:0,best:1e9};
+ peer.on('error',e=>sFail(e));
+ const c=peer.connect(S_PRE+code,{reliable:true});R.c=c;
+ c.on('open',()=>{let n=0;const pg=setInterval(()=>{if(n++>=10||!c.open){clearInterval(pg);return}c.send({t:'ping',a:performance.now()})},150)});
+ c.on('data',m=>{
+  if(m.t==='num'){R.k=m.k;sSay('');sUI()}
+  else if(m.t==='lleno'){sSay('La sala está llena o ya empezó a grabar.');sClose()}
+  else if(m.t==='pong'){const b=performance.now(),rtt=b-m.a;if(rtt<R.best){R.best=rtt;R.off=m.h-(m.a+b)/2}}
+  else if(m.t==='start'){stopPlay();R.rec=true;R.N=m.N;sUI();const w=m.at-R.off-performance.now();sSay('Arrancando todos juntos…');setTimeout(()=>gStart(R.k,m.N),Math.max(0,w))}
+  else if(m.t==='stop'){if(mode==='grp'){const b=gStop(R.k);R.rec=false;sUI();sSay('Mandando mi grabación al celular 1…');c.send({t:'audio',k:R.k,fs:b.fs,d:i16(b.x)});sSay('Grabación enviada. El resultado aparece en el celular 1.')}}});
+ c.on('close',()=>{if(gRoom===R){if(mode==='grp'){gStop(R.k);$('sT').textContent='Se cortó la conexión con el celular 1. Tu grabación quedó acá: podés descargarla en el modo manual.'}else sSay('Se cerró la sala.');sClose()}});
+ setTimeout(()=>{if(gRoom===R&&R.k==null){sSay('No encontré esa sala. Revisá el código.');sClose()}},12000);
+}
+$('sJoin').onclick=sJoin;window.salaEstado=()=>gRoom;
+{const q=new URLSearchParams(location.search).get('sala');if(q){$('sCode').value=q.toUpperCase().slice(0,4);sSay('Tocá “Unirme” para entrar a la sala '+q.toUpperCase().slice(0,4)+'.')}}
+window.addEventListener('pagehide',()=>{if(gRoom&&gRoom.peer)gRoom.peer.destroy()});
 const gUse=sig=>{rec={L:sig,R:sig,fs:gRes.fs,stereo:false,focus:0};$('recT').textContent=(sig.length/gRes.fs).toFixed(1)+' s del grupo';processRec(autoOpt());document.getElementById('mic').scrollIntoView({behavior:'smooth'})};
 $('gBest').onclick=()=>gRes&&gUse(gRes.cb.best);
 $('gSum').onclick=()=>gRes&&gUse(gRes.cb.out);
