@@ -28,13 +28,13 @@ export function biquad(x,type,f,q=.707,fs=FS){const w=2*Math.PI*f/fs,al=Math.sin
  if(type=='lp'){b0=(1-c)/2;b1=1-c;b2=b0}else if(type=='hp'){b0=(1+c)/2;b1=-(1+c);b2=b0}else{b0=al;b1=0;b2=-al}
  const y=new Float32Array(x.length);let x1=0,x2=0,y1=0,y2=0;for(let i=0;i<x.length;i++){const v=(b0*x[i]+b1*x1+b2*x2-a1*y1-a2*y2)/a0;x2=x1;x1=x[i];y2=y1;y1=v;y[i]=v}return y}
 export function onePoleLP(x,f){const a=Math.exp(-2*Math.PI*f/FS),y=new Float32Array(x.length);let s=0;for(let i=0;i<x.length;i++){s=(1-a)*x[i]+a*s;y[i]=s}return y}
-const pow=x=>{let s=0;for(const v of x)s+=v*v;return s/x.length};
-function convolve(fft,x,h){let n=1;while(n<x.length+h.length)n<<=1;const ar=new Float64Array(n),ai=new Float64Array(n),br=new Float64Array(n),bi=new Float64Array(n);ar.set(x);br.set(h);fft(ar,ai);fft(br,bi);
+export const pow=x=>{let s=0;for(const v of x)s+=v*v;return s/x.length};
+export function convolve(fft,x,h){let n=1;while(n<x.length+h.length)n<<=1;const ar=new Float64Array(n),ai=new Float64Array(n),br=new Float64Array(n),bi=new Float64Array(n);ar.set(x);br.set(h);fft(ar,ai);fft(br,bi);
  for(let i=0;i<n;i++){const r=ar[i]*br[i]-ai[i]*bi[i],m=ar[i]*bi[i]+ai[i]*br[i];ar[i]=r;ai[i]=m}fft(ar,ai,true);return Float32Array.from(ar.subarray(0,x.length))}
 
 /* ---------- Voz sintética: pulsos glóticos + formantes, sílabas, consonantes y pausas ---------- */
 const VOC=[[800,1200,2500],[450,1900,2550],[300,2300,3000],[500,900,2400],[350,800,2300]];
-function voice(r,n){
+export function voice(r,n){
  const sc=.85+r()*.35,f0b=85+r()*170,out=new Float32Array(n),fric=new Float32Array(n),env=new Float32Array(n);
  // plan de sílabas
  let t=Math.floor(r()*.3*FS);const segs=[];

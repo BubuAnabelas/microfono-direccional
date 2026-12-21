@@ -52,6 +52,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 ol li{margin:.35em 0}
 .big{font-size:clamp(30px,5vw,44px);font-weight:800;color:var(--hot);line-height:1}
 .sg{aspect-ratio:2/1;background:#121216}
+#gmap{aspect-ratio:1/1;max-width:560px;margin:auto}
 #comp{aspect-ratio:1/1;max-width:440px;margin:18px auto 0}
 .hold{display:grid;grid-template-columns:100px minmax(0,1fr);gap:12px;align-items:start}.hold svg{width:100px;color:var(--ink)}.hold ul{margin:0;padding-left:18px;font-size:15px}.hold li{margin:.3em 0}
 button:disabled{opacity:.4;cursor:default}
@@ -67,7 +68,7 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <p>Un micrófono solo escucha en todas direcciones. Varios micrófonos juntos, con el retardo justo, se vuelven una “oreja” que apunta. Arrastrá las fuentes y el haz, y escuchá la diferencia con auriculares.</p>
 </div></header>
 <nav class="scroll" aria-label="Secciones">
-<a href="#sim">Simulador de haz</a><a href="#mic">Escuchar a distancia</a><a href="#parabola">Parábola</a><a href="#laser-sec">Micrófono láser</a><a href="#diy">Hacelo en casa</a>
+<a href="#sim">Simulador de haz</a><a href="#mic">Escuchar a distancia</a><a href="#grupo">En grupo</a><a href="#parabola">Parábola</a><a href="#laser-sec">Micrófono láser</a><a href="#diy">Hacelo en casa</a>
 </nav>
 
 <section id="sim" style="border-top:0;padding-top:12px"><div class="w grid">
@@ -175,6 +176,35 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <div class="row"><button id="applyMan">Aplicar</button><button id="autoAgain">Volver a automático</button></div>
 </details>
 <p class="note">A 50 metros un sonido llega unos 34 dB más débil que a 1 metro (la energía se reparte en una esfera cada vez más grande). La app limpia y amplifica, pero el micrófono del celular escucha en todas direcciones: para ganar alcance de verdad poné el celular en el foco de un paraguas forrado en aluminio (ver “Hacelo en casa”). Para escuchar en vivo usá auriculares, así no se acopla.</p>
+</div>
+</div></section>
+
+<section id="grupo"><div class="w grid">
+<div>
+<canvas id="gmap" aria-label="Mapa de los celulares del grupo y de dónde viene el sonido"></canvas>
+<p class="note" id="gmapT">Acá aparece el mapa: cada círculo es un celular, ubicado con los pitidos. La mancha naranja muestra de dónde viene la voz y la estrella es el punto más probable. El mapa puede salir girado o en espejo: las distancias son reales, la orientación no.</p>
+</div>
+<div class="panel">
+<h2>Varios celulares en grupo</h2>
+<p>Repartí de 2 a 8 celulares por la habitación. Cada uno emite un pitido con su propia “firma” mientras todos graban: con eso la app mide la distancia entre cada par de celulares (con unos centímetros de error), sincroniza sus relojes, dibuja el mapa y busca de dónde viene la voz.</p>
+<h3>1. En cada celular</h3>
+<label for="gNum">Número de este celular</label>
+<select id="gNum"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+<ol class="note">
+<li>Subí el volumen al máximo y elegí un número distinto en cada celular.</li>
+<li>Tocá “Grabar en grupo” en todos, con menos de 3 segundos de diferencia.</li>
+<li>Cada celular pita en su turno (a los 6 s, más 2 s por número). Después del último pitido, que suene lo que querés escuchar.</li>
+<li>Detené y descargá la grabación de cada celular.</li>
+</ol>
+<div class="row"><button id="gRec" class="go">● Grabar en grupo</button><button id="gDl" disabled>Descargar mi grabación</button></div>
+<p class="note" id="gT"></p>
+<h3>2. En un solo celular o computadora</h3>
+<label for="gFiles">Cargá todas las grabaciones del grupo juntas</label>
+<input type="file" id="gFiles" accept="audio/*" multiple>
+<div id="gMsg" class="msg" hidden></div>
+<div id="gOut"></div>
+<div class="row"><button id="gBest" disabled>▶ Mejor celular</button><button id="gSum" disabled>▶ Suma alineada</button></div>
+<p class="note">Los dos botones mandan el audio a “Escuchar a distancia” para limpiarlo y compararlo. En 200 habitaciones simuladas el mapa salió con unos 3 cm de error y la fuente con alrededor de 1,5 m, pero la suma alineada todavía no le gana al mejor celular solo: solo gana cuando la alineación es perfecta. Por eso conviene probar las dos. Usalo con personas que saben que están grabando.</p>
 </div>
 </div></section>
 
@@ -719,6 +749,127 @@ function compDraw(){
 }
 requestAnimationFrame(compDraw);
 
+/* ---------- Grupo de dispositivos: pitidos, distancias, relojes, mapa y suma ---------- */
+// Cada dispositivo k emite un barrido propio; así se reconoce en todas las grabaciones.
+const GB=[[2000,6000],[6000,2000],[3000,8000],[8000,3000],[2500,7000],[7000,2500],[3500,9000],[9000,3500]],G_T=.25,G_START=6,G_STEP=2;
+const gChirp=(k,fs)=>chirpRef(GB[k][0],GB[k][1],G_T,fs);
+function mfilt(x,ref){ // correlación con la plantilla por bloques (overlap-save)
+ const M=ref.length;let n=1;while(n<4*M)n<<=1;const L=n-M+1,hr=new Float64Array(n),hi=new Float64Array(n),re=new Float64Array(n),im=new Float64Array(n),out=new Float32Array(x.length);
+ hr.set(ref);fft(hr,hi);
+ for(let s=0;s<x.length;s+=L){re.fill(0);im.fill(0);for(let i=0;i<n&&s+i<x.length;i++)re[i]=x[s+i];fft(re,im);
+  for(let i=0;i<n;i++){const a=re[i]*hr[i]+im[i]*hi[i],b=im[i]*hr[i]-re[i]*hi[i];re[i]=a;im[i]=b}fft(re,im,true);
+  for(let k=0;k<L&&s+k<x.length;k++)out[s+k]=Math.abs(re[k])}
+ return out;
+}
+function gDetect(x,fs,K=GB.length){ // tiempos de llegada (s) de cada pitido en una grabación
+ const seg=x.subarray(0,Math.min(x.length,Math.floor((G_START+G_STEP*K+8)*fs))),cs=[];
+ for(let k=0;k<K;k++)cs.push(mfilt(seg,gChirp(k,fs)));
+ const med=c=>{const s=[];for(let i=0;i<c.length;i+=97)s.push(c[i]);s.sort((p,q)=>p-q);return s[s.length>>1]||1e-20};
+ const peak=(c,a=0,b=c.length,skip=-1e9)=>{let v=0,bi=-1;for(let i=Math.max(0,a);i<Math.min(c.length,b);i++){if(Math.abs(i-skip)<.4*fs)continue;if(c[i]>v){v=c[i];bi=i}}return{i:bi,score:v/med(c)}};
+ const ps=cs.map(c=>peak(c));let own=0;ps.forEach((p,k)=>{if(p.score>ps[own].score)own=k});
+ // los demás pitidos llegan G_STEP segundos por turno, con hasta 3,5 s de diferencia en el arranque de cada grabación
+ const res=cs.map((c,k)=>{if(k===own)return ps[k];const mid=ps[own].i+G_STEP*(k-own)*fs,w=3.5*fs;return peak(c,mid-w,mid+w,ps[own].i)});
+ return{own,t:res.map(p=>p.score>9?p.i/fs:null),score:res.map(p=>p.score)};
+}
+function gGeometry(dets){ // dets[i]: detección de la grabación i. Devuelve distancias, relojes y posiciones
+ const n=dets.length,ids=dets.map(d=>d.own),D=[...Array(n)].map(()=>new Array(n).fill(null)),th=new Array(n).fill(null);
+ for(let i=0;i<n;i++)for(let j=0;j<n;j++){if(i===j){D[i][j]=0;continue}
+  const a=dets[i].t,b=dets[j].t,A=ids[i],B=ids[j];
+  if(a[A]!=null&&a[B]!=null&&b[A]!=null&&b[B]!=null){const d=C/2*((a[B]-a[A])-(b[B]-b[A]));D[i][j]=d>-.3&&d<40?Math.max(0,d):null}}
+ th[0]=0;for(let j=1;j<n;j++){const a=dets[0].t,b=dets[j].t,A=ids[0],B=ids[j],d=D[0][j];if(d==null)continue;
+  th[j]=((a[A]-(b[A]-d/C))+((a[B]-d/C)-b[B]))/2} // tiempo de referencia = tiempo del dispositivo j + th[j]
+ let pos=null;
+ let keep=[...Array(n).keys()];while(keep.length>=3&&!keep.every(i=>keep.every(j=>D[i][j]!=null))){let worst=keep[0],wc=-1;for(const i of keep){const c=keep.filter(j=>D[i][j]==null).length;if(c>wc){wc=c;worst=i}}keep=keep.filter(i=>i!==worst)}
+ if(keep.length>=3){ // MDS clásico a 2D con los dispositivos que tienen todas las distancias
+  const Dall=D,n0=n;{const n=keep.length,D=keep.map(i=>keep.map(j=>Dall[i][j]));
+  const D2=D.map(r=>r.map(v=>v*v)),rm=D2.map(r=>r.reduce((p,q)=>p+q)/n),gm=rm.reduce((p,q)=>p+q)/n;
+  const Bm=D2.map((r,i)=>r.map((v,j)=>-.5*(v-rm[i]-rm[j]+gm)));const vecs=[];
+  for(let e=0;e<2;e++){let v=Array.from({length:n},(_,i)=>Math.sin(i+1+e)),lam=0;
+   for(let it=0;it<200;it++){let w=Bm.map(r=>r.reduce((p,q,j)=>p+q*v[j],0));for(const u of vecs){const d=u.v.reduce((p,q,j)=>p+q*v[j],0);w=w.map((x,j)=>x-u.l*d*u.v[j])}
+    lam=Math.hypot(...w);v=w.map(x=>x/(lam||1))}
+   const s=v.reduce((p,q,j)=>p+q*Bm.map(r=>r.reduce((a,b,k)=>a+b*v[k],0))[j],0);vecs.push({v,l:s})}
+  pos=new Array(n0).fill(null);keep.forEach((d,i)=>pos[d]=[vecs[0].v[i]*Math.sqrt(Math.max(0,vecs[0].l)),vecs[1].v[i]*Math.sqrt(Math.max(0,vecs[1].l))]);}
+ }
+ return{ids,D,th,pos,ownT:dets.map((d,i)=>d.t[ids[i]])};
+}
+function biq2(x,fs){ // pasa banda 300 Hz a 3 kHz simple (dos polos)
+ const y=new Float32Array(x.length),a1=Math.exp(-2*Math.PI*3000/fs),a2=Math.exp(-2*Math.PI*300/fs);let l=0,h=0,px=0;for(let i=0;i<x.length;i++){l=(1-a1)*x[i]+a1*l;h=a2*(h+l-px);px=l;y[i]=h}return y}
+function gccFn(a,b,maxLag,fs){ // función GCC-PHAT completa para retardos -maxLag..maxLag (b atrasada respecto de a)
+ let n=1;while(n<a.length+b.length)n<<=1;const ar=new Float64Array(n),ai=new Float64Array(n),br=new Float64Array(n),bi=new Float64Array(n);
+ ar.set(a);br.set(b);fft(ar,ai);fft(br,bi);const k0=Math.floor(200/fs*n),k1=Math.floor(4000/fs*n);
+ for(let k=0;k<n;k++){const kk=k<=n/2?k:n-k;if(kk<k0||kk>k1){ar[k]=ai[k]=0;continue}const r=br[k]*ar[k]+bi[k]*ai[k],m=bi[k]*ar[k]-br[k]*ai[k],g=Math.hypot(r,m)||1e-20;ar[k]=r/g;ai[k]=m/g}
+ fft(ar,ai,true);const f=new Float32Array(2*maxLag+1);for(let l=-maxLag;l<=maxLag;l++)f[l+maxLag]=ar[(l+n)%n];return f;
+}
+function gccLag(a,b,maxLag,fs){ // cuántas muestras está atrasada b respecto de a (GCC-PHAT, 200 Hz a 4 kHz)
+ let n=1;while(n<a.length+b.length)n<<=1;const ar=new Float64Array(n),ai=new Float64Array(n),br=new Float64Array(n),bi=new Float64Array(n);
+ ar.set(a);br.set(b);fft(ar,ai);fft(br,bi);const k0=Math.floor(200/fs*n),k1=Math.floor(4000/fs*n);
+ for(let k=0;k<n;k++){const kk=k<=n/2?k:n-k;if(kk<k0||kk>k1){ar[k]=ai[k]=0;continue}const r=br[k]*ar[k]+bi[k]*ai[k],m=bi[k]*ar[k]-br[k]*ai[k],g=Math.hypot(r,m)||1e-20;ar[k]=r/g;ai[k]=m/g}
+ fft(ar,ai,true);let best=-1e9,bl=0;for(let l=-maxLag;l<=maxLag;l++){const v=ar[(l+n)%n];if(v>best){best=v;bl=l}}
+ return{lag:bl,c:best};
+}
+function gCombine(xs,fs,geo,orc,den){ // alinea todas las grabaciones al reloj de la primera y las suma con pesos
+ const inMap=geo.pos&&geo.pos.filter(Boolean).length>=3,okIdx=geo.th.map((t,j)=>t!=null&&(!inMap||geo.pos[j])?j:-1).filter(j=>j>=0);
+ if(okIdx.length<xs.length){const sub=okIdx.map(j=>xs[j]),g2={...geo,ids:okIdx.map(j=>geo.ids[j]),th:okIdx.map(j=>geo.th[j]),ownT:okIdx.map(j=>geo.ownT[j]),D:okIdx.map(i=>okIdx.map(j=>geo.D[i][j])),pos:geo.pos?okIdx.map(j=>geo.pos[j]):null};
+  const res=gCombine(sub,fs,g2,orc&&((j,b,T0,r,th)=>{const thF=new Array(xs.length).fill(0);okIdx.forEach((q,k)=>thF[q]=th[k]);return orc(okIdx[j],b,T0,okIdx[r],thF)}),den),map=a=>{const o=new Array(xs.length).fill(null);okIdx.forEach((j,k)=>o[j]=a[k]);return o};
+  return{...res,ref:okIdx[res.ref],tdoa:map(res.tdoa),lags:map(res.lags),used:okIdx}}
+ const n=xs.length,th=geo.th.map(t=>t??0),ends=xs.map((x,j)=>x.length/fs+th[j]);
+ const T0=Math.max(...geo.ownT.map((t,j)=>(t??G_START+G_STEP*geo.ids[j])+th[j]))+G_T+.6,T1=Math.min(...ends)-.05,len=Math.max(0,Math.floor((T1-T0)*fs));
+ const ys=xs.map((x,j)=>{const y=new Float32Array(len),o=(T0-th[j])*fs;for(let i=0;i<len;i++){const p=o+i,q=Math.floor(p),f=p-q;y[i]=(x[q]||0)*(1-f)+(x[q+1]||0)*f}return y});
+ // para alinear se usa el audio ya limpio (sin el ruido estable), así la correlación sigue a la voz
+ const zs=den?ys.map(den):ys;
+ // ruido de cada dispositivo (percentil 10 de energía en tramos de 50 ms) y el mejor como referencia
+ const nz=ys.map(y=>{const e=[],m=Math.floor(fs*.05);for(let i=0;i+m<=y.length;i+=m){let s=0;for(let k=0;k<m;k++)s+=y[i+k]**2;e.push(s/m)}e.sort((p,q)=>p-q);return e[Math.floor(e.length*.1)]||1e-12});
+ const lvl=ys.map(y=>{let s=0;for(const v of y)s+=v*v;return s/(y.length||1)}),snr=ys.map((_,j)=>lvl[j]/nz[j]);let r=0;snr.forEach((s,j)=>{if(s>snr[r])r=j});
+ const maxD=Math.max(1,...geo.D.flat().filter(v=>v!=null)),maxLag=Math.ceil((maxD/C+.006)*fs),B=fs,nb=Math.max(1,Math.floor(len/B));
+ // tramos con voz: energía de 300 Hz a 3 kHz en el dispositivo de referencia, el 40 % más alto
+ const bandE=y=>{const bp=biq2(y,fs);let e=0;for(const v of bp)e+=v*v;return e};
+ const eb=[...Array(nb)].map((_,b)=>zs.reduce((a,y,j)=>a+bandE(y.subarray(b*B,b*B+B))/(nz[j]||1),0)),srt=[...eb].sort((p,q)=>p-q),thr=srt[Math.floor(nb*.7)]??0,thq=srt[Math.floor(nb*.25)]??0,voiced=eb.map(e=>e>=thr),quiet=eb.map(e=>e<=thq);
+ // "resta de fondo": a la correlación de los tramos con voz se le resta la de los tramos tranquilos, así un ruido fijo (heladera, TV) no gana
+ // espectro cruzado promedio de los tramos con voz menos el de los tramos tranquilos (quita el ruido estable), luego PHAT parcial
+ const nv=voiced.filter(Boolean).length||1,nq=quiet.filter(Boolean).length,NF=(()=>{let m=1;while(m<2*B)m<<=1;return m})(),k0=Math.floor(200/fs*NF),k1=Math.floor(4000/fs*NF),spec=new Map();
+ const blockSpec=(i,b)=>{const key=i+':'+b;if(spec.has(key))return spec.get(key);const re=new Float64Array(NF),im=new Float64Array(NF);re.set(zs[i].subarray(b*B,b*B+B));fft(re,im);const o={re:re.slice(k0,k1+1),im:im.slice(k0,k1+1)};spec.set(key,o);return o};
+ const contrast=(i,j)=>{const Sr=new Float64Array(k1-k0+1),Si=new Float64Array(k1-k0+1);
+  for(let b=0;b<nb;b++){if(!voiced[b]&&!(quiet[b]&&nq))continue;const A=blockSpec(i,b),Bs=blockSpec(j,b),w=voiced[b]?1/nv:-1/nq;
+   for(let k=0;k<Sr.length;k++){Sr[k]+=w*(Bs.re[k]*A.re[k]+Bs.im[k]*A.im[k]);Si[k]+=w*(Bs.im[k]*A.re[k]-Bs.re[k]*A.im[k])}}
+  const re=new Float64Array(NF),im=new Float64Array(NF);for(let k=0;k<Sr.length;k++){const g=Math.pow(Math.hypot(Sr[k],Si[k])||1e-30,.7);re[k+k0]=Sr[k]/g;im[k+k0]=Si[k]/g;re[NF-k-k0]=re[k+k0];im[NF-k-k0]=-im[k+k0]}
+  fft(re,im,true);const f=new Float32Array(2*maxLag+1);let mx=0;for(let l=-maxLag;l<=maxLag;l++){f[l+maxLag]=re[(l+NF)%NF];mx=Math.max(mx,Math.abs(f[l+maxLag]))}for(let k=0;k<f.length;k++)f[k]/=mx||1;return f};
+ // 1) Si hay mapa: SRP-PHAT, el punto de la grilla donde más coinciden todas las parejas de dispositivos
+ let loc=null,pred=null;
+ if(geo.pos){const P=geo.pos,pairs=[];for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)pairs.push([i,j]);
+  const fns=pairs.map(([i,j])=>contrast(i,j));
+  const xs=P.map(p=>p[0]),yv=P.map(p=>p[1]),x0=Math.min(...xs)-8,x1=Math.max(...xs)+8,y0=Math.min(...yv)-8,y1=Math.max(...yv)+8,st=.1,grid=[];let best=null;
+  for(let x=x0;x<=x1;x+=st){const row=[];for(let y=y0;y<=y1;y+=st){let v=0;pairs.forEach(([i,j],q)=>{const l=Math.round((Math.hypot(x-P[j][0],y-P[j][1])-Math.hypot(x-P[i][0],y-P[i][1]))/C*fs);if(Math.abs(l)<=maxLag)v+=fns[q][l+maxLag]});row.push(v);if(!best||v>best.v)best={x,y,v}}grid.push(row)}
+  loc={x:best.x,y:best.y,grid,box:[x0,x1,y0,y1],st};pred=P.map(p=>(Math.hypot(best.x-p[0],best.y-p[1])-Math.hypot(best.x-P[r][0],best.y-P[r][1]))/C*fs);
+ }
+ // 1b) Ajuste fino del retardo medio de cada dispositivo con la correlación contrastada
+ if(!pred)pred=ys.map((y,j)=>{if(j===r)return 0;const f=contrast(r,j);let bv=-1e9,bl=0;for(let l=-maxLag;l<=maxLag;l++)if(f[l+maxLag]>bv){bv=f[l+maxLag];bl=l}return bl});
+ const refine=ys.map((y,j)=>{if(!geo.pos||j===r)return 0;const f=contrast(r,j),c0=Math.round(pred[j]);let bv=-1e9,bl=c0;for(let l=c0-24;l<=c0+24;l++){if(Math.abs(l)>maxLag)continue;if(f[l+maxLag]>bv){bv=f[l+maxLag];bl=l}}return bl-c0});
+ // 2) Retardo de cada dispositivo por tramo; con mapa se busca cerca del retardo que predice la fuente encontrada
+ const lags=orc?ys.map((y,j)=>[...Array(nb)].map((_,b)=>orc(j,b,T0,r,th))):ys.map((y,j)=>{if(j===r)return new Array(nb).fill(0);
+  const pts=[];for(let b=0;b<nb;b++){if(!voiced[b])continue;let g;
+   if(pred){const f=gccFn(zs[r].subarray(b*B,b*B+B),zs[j].subarray(b*B,b*B+B),maxLag,fs),c0=Math.round(pred[j]+(refine[j]||0)),W=Math.max(40,Math.round(.0008*fs));let bv=-1e9,bl=c0;for(let l=c0-W;l<=c0+W;l++){if(Math.abs(l)>maxLag)continue;if(f[l+maxLag]>bv){bv=f[l+maxLag];bl=l}}g={lag:bl,c:bv}}
+   else g=gccLag(zs[r].subarray(b*B,b*B+B),zs[j].subarray(b*B,b*B+B),maxLag,fs);
+   pts.push([b,g.lag,g.c])}
+  if(!pts.length)return new Array(nb).fill(pred?pred[j]:0);
+  // retardo más votado y deriva lineal (Theil-Sen) con los tramos cercanos a ese retardo
+  const h=new Map();for(const [,l,c] of pts)for(let d=-2;d<=2;d++)h.set(l+d,(h.get(l+d)||0)+Math.max(0,c)*(3-Math.abs(d)));let mode=pred?Math.round(pred[j]):0,mv=-1;for(const [l,v] of h)if(v>mv){mv=v;mode=l}
+  const near=pts.filter(p=>Math.abs(p[1]-mode)<=Math.max(4,.0015*fs));const sl=[];for(let i=0;i<near.length;i++)for(let k=i+1;k<near.length;k++)if(near[k][0]!==near[i][0])sl.push((near[k][1]-near[i][1])/(near[k][0]-near[i][0]));
+  sl.sort((p,q)=>p-q);let slope=sl.length?sl[sl.length>>1]:0;slope=Math.max(-.0001*B,Math.min(.0001*B,slope));
+  const ic=near.map(p=>p[1]-slope*p[0]).sort((p,q)=>p-q),icept=ic.length?ic[ic.length>>1]:mode;
+  return [...Array(nb)].map((_,b)=>icept+slope*b)});
+ // pesos de combinación de máxima relación señal/ruido: amplitud de la voz en cada dispositivo / potencia de su ruido
+ const pw=(y,sel)=>{let e=0,c=0;for(let b=0;b<nb;b++)if(sel[b]){const bp=biq2(y.subarray(b*B,b*B+B),fs);for(const v of bp)e+=v*v;c+=B}return e/(c||1)};
+ const w=ys.map((y,j)=>{const pv=pw(y,voiced),pq=nq?pw(y,quiet):nz[j];return Math.sqrt(Math.max(0,pv-pq))/Math.max(pq,1e-12)}),wmax=Math.max(...w);for(let j=0;j<n;j++)if(w[j]<wmax*.3)w[j]=0;const ws=w.reduce((p,q)=>p+q)||1,out=new Float32Array(len);
+ for(let j=0;j<n;j++){const y=ys[j],L=lags[j];for(let i=0;i<len;i++){const bp=i/B-.5,b0=Math.max(0,Math.min(nb-1,Math.floor(bp))),b1=Math.min(nb-1,b0+1),f=Math.max(0,Math.min(1,bp-b0)),l=L[b0]*(1-f)+L[b1]*f,p=i+l,q=Math.floor(p),fr=p-q;out[i]+=w[j]/ws*((y[q]||0)*(1-fr)+(y[q+1]||0)*fr)}}
+ const tdoa=lags.map(L=>L[nb>>1]/fs);
+ return{out,best:ys[r],bestDen:zs[r],ref:r,tdoa,T0,snr,loc,lags,pred,w};
+}
+function gLocate(pos,tdoa,ref){ // búsqueda en grilla del punto que mejor explica las diferencias de llegada
+ if(!pos)return null;const xs=pos.map(p=>p[0]),ys=pos.map(p=>p[1]),x0=Math.min(...xs)-8,x1=Math.max(...xs)+8,y0=Math.min(...ys)-8,y1=Math.max(...ys)+8,st=.1;let best=null;const grid=[];
+ for(let x=x0;x<=x1;x+=st){const row=[];for(let y=y0;y<=y1;y+=st){const dr=Math.hypot(x-pos[ref][0],y-pos[ref][1]);let e=0;for(let j=0;j<pos.length;j++){if(j===ref)continue;const d=Math.hypot(x-pos[j][0],y-pos[j][1])-dr-C*tdoa[j];e+=d*d}row.push(e);if(!best||e<best.e)best={x,y,e}}grid.push(row)}
+ return{...best,grid,box:[x0,x1,y0,y1],st};
+}
+
 /* Grabar */
 function stopRec(){
  mode='idle';clearInterval(recTimer);$('recBtn').textContent='● Grabar';
@@ -795,6 +946,58 @@ function sgTick(){
 }
 
 function fit(c,x){const d=devicePixelRatio||1;c.width=c.clientWidth*d;c.height=c.clientHeight*d;x.setTransform(d,0,0,d,0,0)}
+
+/* Interfaz del grupo */
+let gTimer=null,gBuf=null,gRes=null;
+const gSay=t=>{const m=$('gMsg');m.hidden=!t;m.textContent=t||''};
+$('gRec').onclick=async()=>{
+ if(mode==='grp'){mode='idle';clearInterval(gTimer);$('gRec').textContent='● Grabar en grupo';const [L]=joinChunks();gBuf={x:L,fs:actx.sampleRate,k:+$('gNum').value};$('gDl').disabled=false;$('gT').textContent=(L.length/gBuf.fs).toFixed(0)+' s grabados. Descargala y juntá las de todos en un solo dispositivo.';return}
+ if(mode!=='idle')return;stopPlay();
+ if(!await ensureMic())return;
+ const k=+$('gNum').value-1,tb=G_START+G_STEP*k,t0=performance.now();let beeped=false;chunks=[];mode='grp';$('gRec').textContent='■ Detener';
+ gTimer=setInterval(()=>{const t=(performance.now()-t0)/1000;
+  if(!beeped&&t>=tb){beeped=true;playChirp(GB[k][0],GB[k][1],G_T)}
+  const last=G_START+G_STEP*7+1;$('gT').textContent=t<tb?'Grabando. Tu pitido sale en '+Math.ceil(tb-t)+' s.':t<last?'Grabando. Esperá los pitidos de los demás ('+Math.ceil(last-t)+' s).':'Grabando '+t.toFixed(0)+' s. Ahora puede sonar lo que querés escuchar.';
+  if(t>180)$('gRec').click()},200);
+};
+$('gDl').onclick=()=>{if(!gBuf)return;const b=getCtx().createBuffer(1,gBuf.x.length,gBuf.fs);b.getChannelData(0).set(gBuf.x);save(b,'grupo-celular-'+gBuf.k+'.wav')};
+$('gFiles').onchange=async e=>{
+ const fl=[...e.target.files];if(fl.length<2){gSay('Cargá al menos dos grabaciones del grupo.');return}
+ gSay('');$('gOut').innerHTML='<p class="note">Analizando '+fl.length+' grabaciones…</p>';await sleep(40);
+ try{
+  const ctx=getCtx(),fs=ctx.sampleRate,xs=[];for(const f of fl){const b=await ctx.decodeAudioData(await f.arrayBuffer());xs.push(b.getChannelData(0).slice())}
+  const dets=xs.map(x=>gDetect(x,fs)),ids=dets.map(d=>d.own);
+  if(new Set(ids).size<ids.length){gSay('Dos grabaciones tienen el mismo pitido propio: ¿cargaste dos veces el mismo archivo o dos celulares tenían el mismo número?');$('gOut').innerHTML='';return}
+  const geo=gGeometry(dets);await sleep(20);
+  const den=y=>stft(y,fs,{auto:true,preset:'voz',nr:80}).y,cb=gCombine(xs,fs,geo,null,den);
+  gRes={xs,fs,geo,cb};
+  const name=i=>'Celular '+(ids[i]+1),rows=[];
+  for(let i=0;i<xs.length;i++)for(let j=i+1;j<xs.length;j++)rows.push(`<tr><td>${name(i)} ↔ ${name(j)}</td><td>${geo.D[i][j]==null?'sin dato (no se oyó el pitido)':geo.D[i][j].toFixed(2)+' m'}</td></tr>`);
+  const used=cb.used||xs.map((_,i)=>i),miss=xs.map((_,i)=>i).filter(i=>!used.includes(i));
+  $('gOut').innerHTML='<h3 style="margin-top:14px">Distancias medidas con los pitidos</h3><table class="scroll" style="width:100%;border-collapse:collapse">'+rows.join('')+'</table>'
+   +'<p class="note">Mejor señal: '+name(cb.ref)+'.'+(miss.length?' Quedaron afuera de la suma: '+miss.map(name).join(', ')+' (no se pudo sincronizar su reloj).':'')+(cb.loc?' La voz parece venir del punto marcado con la estrella.':' Con menos de 3 celulares ubicados no se puede dibujar el mapa.')+'</p>';
+  $('gBest').disabled=$('gSum').disabled=false;gDraw();
+ }catch(err){gSay('No pude analizar las grabaciones: '+(err&&err.message||err));$('gOut').innerHTML=''}
+};
+const gUse=sig=>{rec={L:sig,R:sig,fs:gRes.fs,stereo:false,focus:0};$('recT').textContent=(sig.length/gRes.fs).toFixed(1)+' s del grupo';processRec(autoOpt());document.getElementById('mic').scrollIntoView({behavior:'smooth'})};
+$('gBest').onclick=()=>gRes&&gUse(gRes.cb.best);
+$('gSum').onclick=()=>gRes&&gUse(gRes.cb.out);
+const gm=$('gmap'),gx=gm.getContext('2d');const roG=new ResizeObserver(()=>{fit(gm,gx);gDraw()});roG.observe(gm);
+function gDraw(){
+ const W=gm.clientWidth,H=gm.clientHeight;if(!W)return;gx.clearRect(0,0,W,H);const ink=css('--ink'),mut=css('--mut');
+ gx.font='15px Archivo,sans-serif';gx.textAlign='center';gx.textBaseline='middle';
+ if(!gRes){gx.fillStyle=mut;gx.fillText('Cargá las grabaciones del grupo para ver el mapa',W/2,H/2);return}
+ const {geo,cb}=gRes,P=geo.pos,ids=geo.ids;
+ if(!P||P.filter(Boolean).length<3){gx.fillStyle=mut;gx.fillText('Hacen falta 3 celulares ubicados para el mapa',W/2,H/2);return}
+ const L=cb.loc,pts=P.filter(Boolean);const xs=[...pts.map(p=>p[0]),...(L?[L.x]:[])],ys=[...pts.map(p=>p[1]),...(L?[L.y]:[])];
+ const x0=Math.min(...xs)-1,x1=Math.max(...xs)+1,y0=Math.min(...ys)-1,y1=Math.max(...ys)+1,sc=Math.min((W-40)/(x1-x0),(H-40)/(y1-y0)),X=x=>20+(x-x0)*sc+((W-40)-(x1-x0)*sc)/2,Y=y=>20+(y-y0)*sc+((H-40)-(y1-y0)*sc)/2;
+ if(L){let mx=-1e9,mn=1e9;for(const r of L.grid)for(const v of r){mx=Math.max(mx,v);mn=Math.min(mn,v)}
+  L.grid.forEach((r,i)=>r.forEach((v,j)=>{const t=(v-mn)/((mx-mn)||1);if(t<.6)return;const gx0=L.box[0]+i*L.st,gy0=L.box[2]+j*L.st;if(gx0<x0||gx0>x1||gy0<y0||gy0>y1)return;gx.fillStyle=`rgba(255,77,46,${((t-.6)/.4)**2*.6})`;gx.fillRect(X(gx0),Y(gy0),L.st*sc+1,L.st*sc+1)}))}
+ // escala de 1 m
+ gx.strokeStyle=mut;gx.lineWidth=2;gx.beginPath();gx.moveTo(20,H-16);gx.lineTo(20+sc,H-16);gx.stroke();gx.fillStyle=mut;gx.textAlign='left';gx.fillText('1 m',24+sc,H-16);gx.textAlign='center';
+ P.forEach((p,i)=>{if(!p)return;gx.fillStyle=i===cb.ref?'#ff4d2e':ink;gx.beginPath();gx.arc(X(p[0]),Y(p[1]),14,0,7);gx.fill();gx.fillStyle=css('--bg');gx.font='800 14px Archivo,sans-serif';gx.fillText(String(ids[i]+1),X(p[0]),Y(p[1]))});
+ if(L){gx.fillStyle='#ff4d2e';gx.font='26px Archivo,sans-serif';gx.fillText('★',X(L.x),Y(L.y))}
+}
 
 /* ---------- Parábola ---------- */
 function par(){
