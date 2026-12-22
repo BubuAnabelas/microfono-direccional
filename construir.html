@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Construí una parábola y un micrófono de cañón</title>
+<meta name="description" content="Simulá y construí un plato parabólico y un micrófono de cañón (tubo de interferencia) para captar sonido a larga distancia: ganancia, haz, alcance y plantillas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#14161a,#f2f2f0);--mut:light-dark(#5b6068,#a7abb2);--hot:#ff4d2e;--blu:light-dark(#1f6fd1,#6aaeff);--grn:light-dark(#178a4c,#4fd08a);--sky:light-dark(#cfe8ff,#163049);--card:light-dark(#f4f5f7,#1c1d20);--line:light-dark(#dcdfe4,#2e3036)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;margin:0 0 .4em}
+h1{font-size:clamp(32px,6vw,52px);font-weight:800}
+h2{font-size:clamp(26px,4vw,38px);font-weight:800}
+h3{font-size:19px;margin-top:1em}
+p{max-width:68ch;margin:.4em 0 .8em}
+a{color:inherit}
+.w{max-width:1240px;margin:auto;padding:0 18px}
+header{background:var(--hot);color:#fff;padding:26px 0 18px}
+header p{color:#fff;opacity:.95}
+header a.back{color:#fff;font-weight:600;font-size:15px}
+nav.scroll{display:flex;gap:8px;padding:12px 18px;max-width:1240px;margin:auto;overflow-x:auto}
+nav a{flex:none;text-decoration:none;padding:8px 14px;border-radius:99px;background:var(--card);font-weight:600;font-size:15px}
+section{padding:34px 0;border-top:1px solid var(--line)}
+section.sky{background:var(--sky)}
+.grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:22px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+canvas{display:block;width:100%;border-radius:14px;background:var(--card)}
+section.sky canvas{background:var(--bg)}
+.panel{background:var(--card);border-radius:14px;padding:16px}
+section.sky .panel{background:var(--bg)}
+label{display:block;font-weight:600;font-size:15px;margin:12px 0 2px}
+label output{float:right;font-weight:400;color:var(--mut)}
+input[type=range]{width:100%;height:44px;accent-color:var(--hot)}
+select{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button{font:inherit;font-weight:600;min-height:44px;padding:10px 18px;border-radius:99px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.go{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+.note{font-size:14px;color:var(--mut)}
+.msg{border-left:4px solid var(--hot);padding:8px 12px;background:var(--bg);border-radius:6px;font-size:15px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0}
+.stat{background:var(--bg);border-radius:12px;padding:10px 12px}
+section.sky .stat{background:var(--card)}
+.stat b{display:block;font-size:26px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--mut)}
+ol li,ul li{margin:.35em 0}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{font-weight:600}
+.tw{max-height:320px;overflow:auto;border-radius:10px;background:var(--bg)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mut);margin:8px 0}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.bar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 5.5em;gap:8px;align-items:center;font-size:15px;margin:8px 0}
+.bar i{display:block;height:16px;border-radius:8px}
+.bar b{text-align:right;font-variant-numeric:tabular-nums}
+.track{background:var(--line);border-radius:8px}
+#dCut{aspect-ratio:16/11}#dCurve,#rChart{aspect-ratio:16/9}#dPolar,#tPolar{aspect-ratio:1/1;max-width:420px;margin:auto}#tCut{aspect-ratio:3/1}
+#gore{width:100%;max-height:420px;background:var(--bg);border-radius:12px}
+footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
+</style>
+</head>
+<body>
+<header><div class="w">
+<p><a class="back" href="./">← Volver al micrófono direccional</a></p>
+<h1>Parábola y micrófono de cañón</h1>
+<p>Para escuchar lejos, lo que más rinde es juntar más sonido antes de que llegue al micrófono. Acá podés simular las dos formas clásicas de hacerlo y después construirlas con materiales caseros.</p>
+</div></header>
+<nav class="scroll" aria-label="Secciones">
+<a href="#parabola">Simular parábola</a><a href="#canon">Simular cañón</a><a href="#alcance">¿Hasta dónde llego?</a><a href="#armar-parabola">Armar la parábola</a><a href="#armar-canon">Armar el cañón</a>
+</nav>
+
+<section id="parabola"><div class="w grid">
+<div>
+<canvas id="dCut" aria-label="Corte del plato parabólico con los rayos de sonido que se reflejan hacia el foco"></canvas>
+<p class="note">Corte del plato. Las líneas son “rayos” de sonido: el plato los refleja hacia el foco. Si la fuente se corre del eje o el micrófono no está en el foco, los rayos dejan de juntarse en el punto rojo.</p>
+<h3>Ganancia según la frecuencia</h3>
+<canvas id="dCurve" aria-label="Gráfico de ganancia del plato en decibeles según la frecuencia"></canvas>
+<div class="legend"><span><i style="background:var(--hot)"></i>Simulación (óptica física)</span><span><i style="background:var(--mut)"></i>Fórmula simple 20·log₁₀(πD/λ)</span><span><i style="background:var(--line);height:10px"></i>Plato más chico que la onda: el modelo es aproximado</span></div>
+</div>
+<div class="panel">
+<h2>Simular la parábola</h2>
+<p>Cada pedacito del plato refleja el sonido hacia el foco. En una parábola, todos los caminos desde un frente de onda hasta el foco miden lo mismo, así que las reflexiones llegan en fase y se suman. La simulación suma de verdad esos miles de aportes (integral de Kirchhoff) para cada frecuencia.</p>
+<label for="dD">Diámetro del plato <output id="dDo"></output></label>
+<input type="range" id="dD" min="20" max="120" value="60" step="1">
+<label for="dH">Profundidad (centro hasta el plano del borde) <output id="dHo"></output></label>
+<input type="range" id="dH" min="3" max="40" value="15" step="1">
+<label for="dZ">Micrófono corrido del foco <output id="dZo"></output></label>
+<input type="range" id="dZ" min="-10" max="10" value="0" step="0.5">
+<label for="dT">Fuente fuera del eje <output id="dTo"></output></label>
+<input type="range" id="dT" min="0" max="45" value="0" step="1">
+<label for="dCap">Micrófono en el foco</label>
+<select id="dCap"><option value="omni">Omnidireccional (el del celular o un corbatero común)</option><option value="card">Cardioide mirando al plato</option></select>
+<div class="stats" id="dStats"></div>
+<p class="note" id="dNote"></p>
+<h3>Diagrama polar</h3>
+<label for="dF">Frecuencia <output id="dFo"></output></label>
+<input type="range" id="dF" min="0" max="100" value="62" step="1">
+<canvas id="dPolar" aria-label="Diagrama polar del plato: cuánto capta según la dirección"></canvas>
+<p class="note">Rojo: plato. Gris: el micrófono solo, que capta igual en todas direcciones. Escala en dB respecto del micrófono solo.</p>
+</div>
+</div></section>
+
+<section id="canon" class="sky"><div class="w grid">
+<div>
+<canvas id="tCut" aria-label="Tubo de interferencia con ranuras y una onda que llega en diagonal"></canvas>
+<p class="note">El sonido que llega de frente entra por todas las ranuras y viaja por el tubo junto con la onda de afuera: todo llega en fase a la cápsula del fondo. El que llega de costado entra por cada ranura en otro momento y se cancela.</p>
+<h3>Diagrama polar</h3>
+<canvas id="tPolar" aria-label="Diagrama polar del micrófono de cañón"></canvas>
+<p class="note">Rojo: cañón. Gris: el micrófono solo. Escala en dB.</p>
+</div>
+<div class="panel">
+<h2>Simular el cañón</h2>
+<p>El micrófono de cañón (o “escopeta”) no amplifica: el sonido de frente queda igual. Lo que hace es <b>bajar lo que llega de costado</b>, así que mejora la relación entre la voz y el ruido del ambiente. Funciona cuando la onda es más corta que el tubo: por debajo de unos <span id="tFmin"></span> se comporta como un micrófono común.</p>
+<label for="tL">Largo del tubo <output id="tLo"></output></label>
+<input type="range" id="tL" min="10" max="100" value="40" step="1">
+<label for="tN">Ranuras <output id="tNo"></output></label>
+<input type="range" id="tN" min="4" max="40" value="18" step="1">
+<label for="tCap">Cápsula al fondo del tubo</label>
+<select id="tCap"><option value="omni">Omnidireccional (corbatero común)</option><option value="card">Cardioide</option><option value="super">Supercardioide (como los de cine)</option></select>
+<label for="tF">Frecuencia del diagrama <output id="tFo"></output></label>
+<input type="range" id="tF" min="0" max="100" value="62" step="1">
+<label for="tT">Ángulo de la onda en el dibujo <output id="tTo"></output></label>
+<input type="range" id="tT" min="0" max="90" value="40" step="1">
+<div class="stats" id="tStats"></div>
+<p class="note">El “índice de directividad” dice cuántos dB baja el ruido que llega de todos lados, comparado con un micrófono común. El modelo es ideal: no incluye las resonancias del tubo, que en uno casero se controlan con tela o fieltro sobre las ranuras.</p>
+</div>
+</div></section>
+
+<section id="alcance"><div class="w grid">
+<div>
+<canvas id="rChart" aria-label="Gráfico de inteligibilidad de la voz según la distancia para cada sistema"></canvas>
+<div class="legend"><span><i style="background:var(--mut)"></i>Celular solo</span><span><i style="background:var(--blu)"></i>Cañón</span><span><i style="background:var(--hot)"></i>Parábola</span><span><i style="background:var(--grn)"></i>Celular cerca de la fuente (a 2 m)</span></div>
+<p class="note">Índice de inteligibilidad (parecido al SII): 0 es nada, por encima de 0,45 una voz se entiende con esfuerzo, por encima de 0,75 se entiende bien. La línea punteada marca 0,45.</p>
+</div>
+<div class="panel">
+<h2>¿Hasta dónde llego?</h2>
+<p>Juntamos todo: la voz pierde 6 dB cada vez que se duplica la distancia, más lo que absorbe el aire en los agudos. Compite con el ruido del lugar (que el cañón y la parábola bajan según su directividad) y con el ruido propio del micrófono (que nadie baja). Usa la parábola y el cañón que configuraste arriba.</p>
+<label for="rV">Voz</label>
+<select id="rV"><option value="0">Conversación normal</option><option value="1" selected>Voz elevada</option><option value="2">Fuerte</option><option value="3">Gritando</option></select>
+<label for="rN">Lugar</label>
+<select id="rN"><option value="0">Campo muy silencioso (≈30 dBA)</option><option value="1" selected>Parque tranquilo (≈45 dBA)</option><option value="2">Patio de juegos con chicos (≈60 dBA)</option><option value="3">Calle con tránsito (≈70 dBA)</option></select>
+<div id="rBars" style="margin-top:14px"></div>
+<p id="rTxt"></p>
+<p class="note">Modelo simplificado al aire libre, sin viento, eco ni obstáculos, apuntando bien. Los niveles de voz y de ruido son valores típicos por bandas de octava. El procesamiento de la app suma algunos dB más, pero no rescata una voz que quedó muy por debajo del ruido.</p>
+</div>
+</div></section>
+
+<section id="armar-parabola" class="sky"><div class="w grid">
+<div class="panel">
+<h2>Armar la parábola</h2>
+<p>Con las medidas de arriba (<span id="bSize"></span>), el foco queda a <b id="bF"></b> del centro del plato.</p>
+<h3>Qué sirve como plato</h3>
+<ul>
+<li><b>Gajos de cartón o plástico corrugado</b> (plantilla acá al lado): el más preciso de los caseros.</li>
+<li><b>Trineo de plástico para nieve o tapa de un tacho redondo</b>: si es bastante parabólico, anda bien. Medí diámetro y profundidad y cargalos arriba para saber dónde va el foco.</li>
+<li><b>Antena satelital vieja</b>: casi todas son “offset”, el foco no está en el centro sino donde estaba el cabezal (el LNB). Usá ese soporte para el micrófono.</li>
+<li><b>Paraguas o wok</b>: no son parábolas (son más bien esféricos) y el foco queda borroso, pero algo suman en los agudos.</li>
+</ul>
+<h3>Paso a paso</h3>
+<ol>
+<li>Cortá los gajos con la plantilla (o copiá las medidas de la tabla a cartón). Unilos con cinta por los bordes hasta cerrar el plato: la forma sale sola. Las puntas finas del centro se pueden recortar y tapar con un disco de cartón.</li>
+<li>Reforzá el borde con un aro (manguera, alambre grueso o un aro de hula hula) para que no se deforme.</li>
+<li>No hace falta forrarlo con aluminio: cualquier superficie lisa y rígida refleja el sonido. Lo importante es que no se deforme.</li>
+<li>Pasá una varilla o caño fino por el centro, perpendicular al plato, y marcá el foco a <b class="bFf"></b> del fondo.</li>
+<li>Usá un micrófono corbatero con cable (de 3,5 mm o USB‑C, son baratos) y atalo en el foco <b>mirando hacia el plato</b>. El celular entero tapa demasiado el centro y su micrófono está en el borde inferior, no donde creés.</li>
+<li>Cubrí el micrófono con una esponjita o un “peluche” de tela (antiviento). Al aire libre el viento es el peor enemigo.</li>
+<li>Abrí “Escuchar a distancia” en la página principal, apuntá a una radio a 10 o 20 m y mové el micrófono unos centímetros hacia adelante y atrás hasta que los agudos se vean más fuertes en el espectrograma.</li>
+</ol>
+<p class="note">Apuntar es crítico: a 2 kHz el haz de un plato de 60 cm mide unos <span id="bBeam"></span>. Pegá un visor (un tubito o dos clavitos alineados) en el borde para apuntar como con un rifle de juguete.</p>
+</div>
+<div>
+<h3 style="margin-top:0">Plantilla de gajos</h3>
+<label for="gN">Cantidad de gajos <output id="gNo"></output></label>
+<input type="range" id="gN" min="6" max="24" value="12" step="1">
+<svg id="gore" role="img" aria-label="Forma de un gajo para armar la parábola"></svg>
+<div class="row"><button class="go" id="gDl">Descargar plantilla (SVG a tamaño real)</button></div>
+<p class="note">Imprimila al 100 % (sin “ajustar a la página”). Si el gajo no entra en una hoja, imprimí en varias y pegalas, o pasá las medidas de la tabla a cartón con una regla. Cortá <b id="gCount"></b> gajos iguales.</p>
+<div class="tw"><table id="gTab"></table></div>
+<p class="note">“Desde la punta” se mide sobre la línea central del gajo. “Ancho” es el ancho total del gajo a esa altura.</p>
+</div>
+</div></section>
+
+<section id="armar-canon"><div class="w grid">
+<div class="panel">
+<h2>Armar el cañón</h2>
+<p>Con <span id="cSize"></span>:</p>
+<ol>
+<li>Conseguí un tubo rígido y liviano: caño de PVC de 16 a 20 mm, de aluminio o el tubo de un barral de cortina.</li>
+<li>Marcá las ranuras según la tabla, todas en una misma línea a lo largo del tubo, y repetí en el lado opuesto. Agujeros de 4 a 6 mm con taladro o ranuras finas con una sierrita.</li>
+<li>Dejá la punta de adelante abierta.</li>
+<li>Envolvé la zona con ranuras con una capa de tela fina, fieltro o media de nylon, bien ajustada. Esa “resistencia acústica” frena las resonancias del tubo; sin ella el cañón silba y colorea el sonido.</li>
+<li>Al fondo metés el micrófono corbatero mirando hacia adelante y sellás alrededor con cinta o masilla, para que el sonido solo entre por el tubo.</li>
+<li>Poné un antiviento de espuma o peluche que cubra todo el tubo.</li>
+<li>Probalo: grabá una radio de frente y de costado a la misma distancia y compará en la app. La diferencia debería notarse en los agudos.</li>
+</ol>
+<p class="note">Un cañón casero suele rendir menos que la simulación, porque las ranuras y la tela no son perfectas. Con cápsula omnidireccional casi no rechaza lo que viene de atrás.</p>
+</div>
+<div>
+<h3 style="margin-top:0">Dónde van las ranuras</h3>
+<div class="tw"><table id="cTab"></table></div>
+<h3>Parábola o cañón</h3>
+<ul>
+<li><b>Parábola</b>: es la única que suma nivel de verdad, así que gana cuando el problema es el ruido propio del micrófono (lugares silenciosos, sonidos lejanos). Es grande, se ve y apunta muy angosto. Graves débiles.</li>
+<li><b>Cañón</b>: chico y fácil de llevar, pero no amplifica. Sirve cuando el problema es el ruido de alrededor y la fuente está a distancia media.</li>
+<li><b>Acercarse</b>: dejar un celular grabando a 2 m de la fuente le gana a todo. Por eso en la página principal está el modo “En grupo”.</li>
+</ul>
+</div>
+</div></section>
+
+<footer><div class="w">Educativo: simulaciones idealizadas con velocidad del sonido 343 m/s. Grabá voces solo de personas que saben que las estás grabando. Para pájaros, deportes o un amigo del otro lado de la cancha, adelante.</div></footer>
+
+<script>
+{
+const C=343,$=id=>document.getElementById(id);
+const probe=document.createElement('i');probe.hidden=true;document.body.append(probe);
+const css=n=>{probe.style.color='var('+n+')';return getComputedStyle(probe).color||'#888'};
+const fit=(c)=>{const d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(c.width!==Math.round(W*d)||c.height!==Math.round(H*d)){c.width=Math.round(W*d);c.height=Math.round(H*d)}const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,W,H);return [g,W,H]};
+const logF=v=>150*Math.pow(8000/150,v/100);
+const fmtF=f=>f>=1000?(f/1000).toFixed(1).replace('.',',')+' kHz':Math.round(f)+' Hz';
+const cm=v=>(v*100).toFixed(v<.1?1:0).replace('.',',')+' cm';
+const n1=v=>v.toFixed(1).replace('.',',');
+
+/* ---------- Física: parábola (óptica física de Kirchhoff, plato rígido) ---------- */
+function dishField(D,f,freq,th,dz=0,dx=0,nr=48,np=96,card=false){
+ const k=2*Math.PI*freq/C,a=D/2,F=[dx,0,f+dz],kx=-Math.sin(th),kz=-Math.cos(th);let re=0,im=0;
+ for(let i=0;i<nr;i++){const r=(i+.5)/nr*a,dr=a/nr,z=r*r/(4*f),sl=r/(2*f),nn=Math.hypot(sl,1);
+  for(let j=0;j<np;j++){const ph=(j+.5)/np*2*Math.PI,c=Math.cos(ph),s=Math.sin(ph),x=r*c,y=r*s;
+   const nx=-sl*c/nn,ny=-sl*s/nn,nz=1/nn;if(kx*nx+kz*nz>=0)continue; // solo la cara cóncava iluminada
+   const Rx=F[0]-x,Ry=F[1]-y,Rz=F[2]-z,R=Math.hypot(Rx,Ry,Rz),cb=(nx*Rx+ny*Ry+nz*Rz)/R;if(cb<=0)continue;
+   // (1/2π)·p_i·(jk+1/R)·cosβ·e^{-jkR}/R·dS (presión doble sobre la superficie rígida)
+   const dS=r*dr*(2*Math.PI/np)*nn,phase=-k*(kx*x+kz*z)-k*R,w=cb*dS/(2*Math.PI*R)*(card?.5+.5*Rz/R:1),cp=Math.cos(phase),sp=Math.sin(phase);
+   re+=w*(cp/R-k*sp);im+=w*(sp/R+k*cp)}}
+ const dph=-k*(kx*F[0]+kz*F[2]);let dA=1;
+ if(Math.cos(th)<0){const psi0=Math.atan2(a,f-a*a/(4*f));if(Math.PI-th<psi0)dA=.15} // el plato tapa lo que viene de atrás
+ if(card)dA*=.5-.5*Math.cos(th);
+ return Math.hypot(re+dA*Math.cos(dph),im+dA*Math.sin(dph));
+}
+const dB=v=>20*Math.log10(Math.max(v,1e-6));
+function dishDI(D,f,freq,card){const g0=dishField(D,f,freq,0,0,0,28,56,card)**2,n=30;let den=0;
+ for(let i=0;i<n;i++){const th=(i+.5)/n*Math.PI;den+=dishField(D,f,freq,th,0,0,28,56,card)**2*Math.sin(th)*Math.PI/n}
+ return {G:10*Math.log10(g0),DI:10*Math.log10(2*g0/den)}}
+/* ---------- Física: cañón (tubo de interferencia) ---------- */
+const capR=(cap,th)=>Math.abs(cap==='card'?.5+.5*Math.cos(th):cap==='super'?.37+.63*Math.cos(th):1);
+function tubeResp(L,n,freq,th,cap){const k=2*Math.PI*freq/C;let re=0,im=0;
+ for(let i=0;i<n;i++){const x=i/(n-1)*L,p=k*x*(Math.cos(th)-1);re+=Math.cos(p);im+=Math.sin(p)}
+ return Math.hypot(re,im)/n*capR(cap,th)}
+function tubeDI(L,n,freq,cap){let den=0;const N=120;for(let i=0;i<N;i++){const th=(i+.5)/N*Math.PI;den+=tubeResp(L,n,freq,th,cap)**2*Math.sin(th)*Math.PI/N}return 10*Math.log10(2/den)}
+
+/* ---------- Estado ---------- */
+const S={};
+function readDish(){S.D=$('dD').value/100;S.h=$('dH').value/100;S.f=S.D*S.D/(16*S.h);S.dz=$('dZ').value/100;S.th=$('dT').value*Math.PI/180;S.card=$('dCap').value==='card';S.fp=logF(+$('dF').value);
+ $('dDo').textContent=cm(S.D);$('dHo').textContent=cm(S.h);$('dZo').textContent=S.dz===0?'en el foco':(S.dz>0?'+':'−')+cm(Math.abs(S.dz))+(S.dz>0?' (más lejos del plato)':' (más cerca del plato)');
+ $('dTo').textContent=$('dT').value+'°';$('dFo').textContent=fmtF(S.fp)}
+function readTube(){S.L=$('tL').value/100;S.n=+$('tN').value;S.cap=$('tCap').value;S.tf=logF(+$('tF').value);S.tth=$('tT').value*Math.PI/180;
+ $('tLo').textContent=cm(S.L);$('tNo').textContent=S.n;$('tFo').textContent=fmtF(S.tf);$('tTo').textContent=$('tT').value+'°';$('tFmin').textContent=fmtF(C/(2*S.L))}
+
+/* ---------- Dibujos de la parábola ---------- */
+function drawCut(){const [g,W,H]=fit($('dCut')),{D,f,dz,th}=S,a=D/2,h=S.h,ink=css('--ink'),mut=css('--mut'),hot=css('--hot');
+ const zTop=Math.max(h,f+Math.max(dz,0))+.12,zBot=-.04,sc=Math.min((W-30)/(D+.1),(H-30)/(zTop-zBot)),oy=(H-30-(zTop-zBot)*sc)/2,X=x=>W/2+x*sc,Y=z=>H-15-oy-(z-zBot)*sc;
+ // rayos
+ const kx=-Math.sin(th),kz=-Math.cos(th),nR=13;g.lineWidth=1.3;
+ for(let i=0;i<nR;i++){const x=-a*.96+i/(nR-1)*a*1.92,z=x*x/(4*f),Lin=(zTop-z)/Math.max(.3,-kz)*1.05,sx=x-kx*Lin,sz=z-kz*Lin;
+  const n=[-x/(2*f),1],nn=Math.hypot(n[0],n[1]);n[0]/=nn;n[1]/=nn;const d=kx*n[0]+kz*n[1],rx=kx-2*d*n[0],rz=kz-2*d*n[1];
+  const Lout=Math.hypot(x,f-z)*1.35;g.strokeStyle=mut;g.globalAlpha=.55;g.beginPath();g.moveTo(X(sx),Y(sz));g.lineTo(X(x),Y(z));g.stroke();
+  g.strokeStyle=hot;g.globalAlpha=.75;g.beginPath();g.moveTo(X(x),Y(z));g.lineTo(X(x+rx*Lout),Y(z+rz*Lout));g.stroke()}
+ g.globalAlpha=1;
+ // plato
+ g.strokeStyle=ink;g.lineWidth=4;g.beginPath();for(let i=0;i<=80;i++){const x=-a+i/80*D;const z=x*x/(4*f);i?g.lineTo(X(x),Y(z)):g.moveTo(X(x),Y(z))}g.stroke();
+ // eje y foco
+ g.setLineDash([4,5]);g.strokeStyle=mut;g.lineWidth=1;g.beginPath();g.moveTo(X(0),Y(0));g.lineTo(X(0),Y(zTop));g.stroke();g.setLineDash([]);
+ g.fillStyle=ink;g.beginPath();g.arc(X(0),Y(f),4,0,7);g.fill();
+ g.fillStyle=hot;g.beginPath();g.arc(X(0),Y(f+dz),8,0,7);g.fill();
+ g.font='14px Archivo,sans-serif';g.fillStyle=ink;g.textAlign='left';g.textBaseline='middle';g.fillText(dz?'foco':'micrófono en el foco',X(0)+12,Y(f));if(dz)g.fillText('micrófono',X(0)+12,Y(f+dz)+(dz>0?-12:12));
+ g.fillStyle=mut;g.textAlign='center';g.fillText('diámetro '+cm(D),W/2,Y(zBot)+8);
+}
+function axes(g,W,H,x0,x1,y0,y1,fx,fy){const L=46,R=12,T=12,B=30,mut=css('--mut'),line=css('--line'),X=v=>L+(Math.log(v/x0)/Math.log(x1/x0))*(W-L-R),Y=v=>T+(1-(v-y0)/(y1-y0))*(H-T-B);
+ g.font='13px Archivo,sans-serif';g.lineWidth=1;g.strokeStyle=line;g.fillStyle=mut;
+ for(const v of fy){g.beginPath();g.moveTo(L,Y(v));g.lineTo(W-R,Y(v));g.stroke();g.textAlign='right';g.textBaseline='middle';g.fillText(String(v).replace('.',','),L-6,Y(v))}
+ for(const v of fx){g.beginPath();g.moveTo(X(v),T);g.lineTo(X(v),H-B);g.stroke();g.textAlign='center';g.textBaseline='top';g.fillText(v>=1000?(v/1000)+(fx===FREQS?'k':' km'):v,X(v),H-B+6)}
+ return {X,Y,L,R,T,B}}
+const FREQS=[250,500,1000,2000,4000,8000];
+let curveCache=null;
+function drawCurve(){const [g,W,H]=fit($('dCurve')),{D,f,dz,th,card}=S;
+ const key=[D,f,dz,th,card].join();if(!curveCache||curveCache.key!==key){const fr=[],gv=[];for(let i=0;i<=56;i++){const q=150*Math.pow(8000/150,i/56);fr.push(q);gv.push(dB(dishField(D,f,q,th,dz,0,40,80,card)))}curveCache={key,fr,gv}}
+ const {fr,gv}=curveCache,lo=Math.min(-10,Math.floor(Math.min(...gv)/10)*10),hi=Math.max(30,Math.ceil(Math.max(...gv,20*Math.log10(Math.PI*D*8000/C))/10)*10);
+ const ys=[];for(let v=lo;v<=hi;v+=10)ys.push(v);const A=axes(g,W,H,150,8000,lo,hi,FREQS,ys);
+ const fl=C/D;if(fl>150){g.fillStyle=css('--line');g.globalAlpha=.6;g.fillRect(A.L,A.T,A.X(Math.min(fl,8000))-A.L,H-A.T-A.B);g.globalAlpha=1}
+ g.strokeStyle=css('--mut');g.lineWidth=2;g.setLineDash([5,5]);g.beginPath();let st=false;for(const q of fr){const v=20*Math.log10(Math.PI*D*q/C);if(v<lo)continue;st?g.lineTo(A.X(q),A.Y(v)):g.moveTo(A.X(q),A.Y(v));st=true}g.stroke();g.setLineDash([]);
+ g.strokeStyle=css('--hot');g.lineWidth=3;g.beginPath();fr.forEach((q,i)=>{const v=Math.max(lo,gv[i]);i?g.lineTo(A.X(q),A.Y(v)):g.moveTo(A.X(q),A.Y(v))});g.stroke();
+ g.fillStyle=css('--mut');g.textAlign='left';g.textBaseline='top';g.font='13px Archivo,sans-serif';g.fillText('dB',4,4)}
+function polar(c,fn,ref,lo=-30){const [g,W,H]=fit(c),cx=W/2,cy=H/2,R=Math.min(W,H)/2-26,mut=css('--mut'),line=css('--line'),hot=css('--hot');
+ const vals=[];for(let i=0;i<=180;i++){vals.push(fn(i*Math.PI/180))}const top=Math.max(0,Math.ceil(Math.max(...vals)/10)*10),bot=top+lo;
+ const rr=v=>R*Math.max(0,(v-bot)/(top-bot));g.strokeStyle=line;g.lineWidth=1;g.font='12px Archivo,sans-serif';g.fillStyle=mut;g.textAlign='left';g.textBaseline='middle';
+ for(let v=bot+10;v<=top;v+=10){g.beginPath();g.arc(cx,cy,rr(v),0,7);g.stroke();g.fillText(v+' dB',cx+4,cy-rr(v)+8)}
+ for(let d=0;d<360;d+=30){const t=d*Math.PI/180;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+R*Math.sin(t),cy-R*Math.cos(t));g.stroke()}
+ g.textAlign='center';g.fillText('frente',cx,10);g.fillText('atrás',cx,H-10);
+ g.strokeStyle=mut;g.lineWidth=2;g.beginPath();g.arc(cx,cy,rr(ref),0,7);g.stroke();
+ g.strokeStyle=hot;g.lineWidth=3;g.beginPath();for(let i=0;i<=360;i++){const d=i<=180?i:360-i,v=vals[d],t=i*Math.PI/180;const x=cx+rr(v)*Math.sin(t),y=cy-rr(v)*Math.cos(t);i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()}
+let polCache=null;
+function drawDPolar(){const {D,f,dz,card,fp}=S,key=[D,f,dz,card,fp].join();
+ if(!polCache||polCache.key!==key){const v=[];for(let i=0;i<=180;i++)v.push(dB(dishField(D,f,fp,i*Math.PI/180,dz,0,32,64,card)));polCache={key,v}}
+ polar($('dPolar'),t=>polCache.v[Math.round(t*180/Math.PI)],0,-40)}
+function beamWidth(fq){const {D,f,dz,card}=S,g0=dB(dishField(D,f,fq,0,dz,0,32,64,card));for(let d=.5;d<=60;d+=.5){if(dB(dishField(D,f,fq,d*Math.PI/180,dz,0,32,64,card))<g0-6)return 2*d}return null}
+function dishStats(){const {D,f,dz,th,card}=S,G=q=>dB(dishField(D,f,q,th,dz,0,40,80,card)),bw=beamWidth(2000);
+ $('dStats').innerHTML=[[500,'a 500 Hz'],[1000,'a 1 kHz'],[2000,'a 2 kHz'],[4000,'a 4 kHz']].map(([q,t])=>{const v=G(q);return `<div class="stat"><b>${v>=0?'+':'−'}${n1(Math.abs(v))} dB</b><span>${t}</span></div>`}).join('')
+  +`<div class="stat"><b>${cm(f)}</b><span>foco desde el centro</span></div><div class="stat"><b>${bw?Math.round(bw)+'°':'> 120°'}</b><span>ancho del haz a 2 kHz</span></div>`;
+ const fd=f/D;$('dNote').textContent=(fd<.22?'Plato muy hondo: el foco queda adentro, bien protegido del viento y del ruido de atrás, pero el micrófono tapa un poco y los rayos del borde llegan muy de costado. ':fd>.45?'Plato playo: el foco queda lejos y el micrófono capta más ruido directo de alrededor. ':'Buena proporción: el foco queda cerca del plano del borde. ')
+  +'Cada 6 dB de ganancia equivalen a estar al doble de cerca, si lo que limita es el ruido propio del micrófono.';
+ const b2=beamWidth(2000);$('bBeam').textContent=b2?Math.round(b2)+'° de ancho (con estas medidas)':'más de 120°'}
+
+/* ---------- Dibujos del cañón ---------- */
+function drawTube(){const [g,W,H]=fit($('tCut')),{L,n,tth}=S,ink=css('--ink'),mut=css('--mut'),hot=css('--hot');
+ const x0=W*.12,x1=W*.84,y=H*.55,th=Math.max(8,H*.09);
+ // frentes de onda llegando con ángulo tth (desde la derecha = frente)
+ const lam=Math.max(18,(x1-x0)/7),dirx=-Math.cos(tth),diry=Math.sin(tth);g.strokeStyle=mut;g.globalAlpha=.45;g.lineWidth=1.5;
+ const nx=-diry,ny=dirx;for(let k=-14;k<=14;k++){const px=W*.5+k*lam*-dirx,py=y+k*lam*-diry;g.beginPath();g.moveTo(px-nx*W,py-ny*W);g.lineTo(px+nx*W,py+ny*W);g.stroke()}
+ g.globalAlpha=1;
+ g.fillStyle=css('--card');g.strokeStyle=ink;g.lineWidth=2.5;g.beginPath();g.rect(x0,y-th,x1-x0,2*th);g.fill();g.stroke();
+ g.fillStyle=hot;for(let i=0;i<n;i++){const x=x1-(i/(n-1))*(x1-x0)*.97;g.fillRect(x-1.5,y-th-1,3,5);g.fillRect(x-1.5,y+th-4,3,5)}
+ g.fillStyle=ink;g.beginPath();g.arc(x0+th*.9,y,th*.7,0,7);g.fill();
+ g.font='13px Archivo,sans-serif';g.fillStyle=ink;g.textAlign='center';g.textBaseline='top';g.fillText('cápsula',x0+th*.9,y+th+6);g.fillText('frente abierto',x1,y+th+6);
+ g.fillStyle=mut;g.textBaseline='bottom';g.fillText(cm(L),(x0+x1)/2,y-th-6)}
+function drawTPolar(){const {L,n,tf,cap}=S;polar($('tPolar'),t=>dB(tubeResp(L,n,tf,t,cap)),0)}
+function tubeStats(){const {L,n,cap}=S;$('tStats').innerHTML=[500,1000,2000,4000].map(q=>`<div class="stat"><b>${n1(tubeDI(L,n,q,cap))} dB</b><span>directividad a ${fmtF(q)}</span></div>`).join('')
+ +`<div class="stat"><b>0 dB</b><span>ganancia de frente</span></div>`}
+
+/* ---------- Alcance ---------- */
+const BANDS=[250,500,1000,2000,4000],IMP=[.0617,.1671,.2373,.2648,.2142].map(v=>v/.9451);
+const VOICE=[[58,60,54,47,41],[61,65,61,54,47],[63,70,68,62,54],[64,74,76,71,62]];
+const NOISE=[[32,28,25,21,17],[47,43,40,36,32],[58,58,56,52,46],[72,68,65,61,55]];
+const SELF=[24,22,21,21,21],ABS=[.0011,.0019,.0037,.0097,.0328];
+let sysCache=null;
+function systems(){const key=[S.D,S.f,S.card,S.L,S.n,S.cap].join();if(sysCache&&sysCache.key===key)return sysCache.v;
+ const dish=BANDS.map(q=>{const r=dishDI(S.D,S.f,q,S.card);return C/q>S.D?{G:Math.min(r.G,3),DI:Math.min(r.DI,3)}:r}),tube=BANDS.map(q=>({G:0,DI:tubeDI(S.L,S.n,q,S.cap)})),bare=BANDS.map(()=>({G:0,DI:0}));
+ const v=[{name:'Celular solo',col:'--mut',b:bare},{name:'Cañón',col:'--blu',b:tube},{name:'Parábola',col:'--hot',b:dish}];sysCache={key,v};return v}
+function sii(sys,r,vi,ni){let s=0;BANDS.forEach((q,i)=>{const sig=VOICE[vi][i]-20*Math.log10(Math.max(r,1))-ABS[i]*r+sys.b[i].G;
+ const noi=10*Math.log10(10**((NOISE[ni][i]+sys.b[i].G-Math.max(sys.b[i].DI,0))/10)+10**(SELF[i]/10)),snr=sig-noi;s+=IMP[i]*Math.min(1,Math.max(0,(snr+15)/30))});return s}
+function reach(sys,vi,ni,thr=.45){let last=0;for(let i=0;i<=300;i++){const r=Math.pow(10,i/100);if(sii(sys,r,vi,ni)>=thr)last=r}return last}
+function drawRange(){const vi=+$('rV').value,ni=+$('rN').value,sy=systems(),[g,W,H]=fit($('rChart'));
+ const A=axes(g,W,H,1,1000,0,1,[1,10,100,1000],[0,.25,.45,.75,1]);
+ g.setLineDash([5,5]);g.strokeStyle=css('--ink');g.lineWidth=1;g.beginPath();g.moveTo(A.L,A.Y(.45));g.lineTo(W-A.R,A.Y(.45));g.stroke();g.setLineDash([]);
+ const near={name:'Celular a 2 m',col:'--grn',b:BANDS.map(()=>({G:0,DI:0}))};
+ for(const s of sy){g.strokeStyle=css(s.col);g.lineWidth=3;g.beginPath();for(let i=0;i<=150;i++){const r=Math.pow(10,i/50),v=sii(s,r,vi,ni);i?g.lineTo(A.X(r),A.Y(v)):g.moveTo(A.X(r),A.Y(v))}g.stroke()}
+ const vn=sii(near,2,vi,ni);g.strokeStyle=css('--grn');g.lineWidth=3;g.beginPath();g.moveTo(A.L,A.Y(vn));g.lineTo(W-A.R,A.Y(vn));g.stroke();
+ g.fillStyle=css('--mut');g.font='13px Archivo,sans-serif';g.textAlign='right';g.textBaseline='bottom';g.fillText('distancia (m)',W-A.R,H-A.B-4);
+ const rs=sy.map(s=>reach(s,vi,ni)),mx=Math.max(...rs,1);
+ $('rBars').innerHTML=sy.map((s,i)=>`<div class="bar"><span>${s.name}</span><span class="track"><i style="width:${Math.max(2,Math.log10(Math.max(rs[i],1))/Math.log10(Math.max(mx,10))*100)}%;background:var(${s.col})"></i></span><b>${rs[i]?Math.round(rs[i])+' m':'—'}</b></div>`).join('');
+ const lim=(s,r)=>{const i=3,noiA=NOISE[ni][i]+s.b[i].G-Math.max(s.b[i].DI,0);return noiA>SELF[i]?'el ruido del lugar':'el ruido propio del micrófono'};
+ const [b,t,d]=rs;$('rTxt').innerHTML=`Distancia hasta donde la voz todavía se entiende (índice 0,45). `+(d>b?`La parábola llega ${n1(d/Math.max(b,1))} veces más lejos que el celular solo`:'Con este ruido la parábola casi no suma')+(t>b?` y el cañón ${n1(t/Math.max(b,1))} veces`:'')+`. Con el celular solo, a esa distancia lo que tapa la voz es <b>${lim(sy[0],b)}</b>; con la parábola, <b>${lim(sy[2],d)}</b>.`}
+
+/* ---------- Plantilla de gajos ---------- */
+function arc(r,f){const u=r/(2*f);return r/2*Math.sqrt(1+u*u)+f*Math.asinh(u)}
+function goreData(){const {D,f}=S,N=+$('gN').value,a=D/2,pts=[];const sMax=arc(a,f);
+ for(let i=0;i<=200;i++){const r=i/200*a;pts.push([arc(r,f),Math.PI*r/N])}return {N,sMax,pts}}
+function drawGore(){const {N,sMax,pts}=goreData();$('gNo').textContent=N;$('gCount').textContent=N;
+ const wMax=pts[pts.length-1][1]*2,pad=.02,tab=.012,vbW=wMax+2*pad+tab,vbH=sMax+2*pad;
+ const path='M'+pts.map(([s,w])=>`${(pad+wMax/2+w).toFixed(4)},${(pad+s).toFixed(4)}`).join(' L')+' L'+pts.slice().reverse().map(([s,w])=>`${(pad+wMax/2-w).toFixed(4)},${(pad+s).toFixed(4)}`).join(' L')+'Z';
+ const tabP='M'+pts.filter((_,i)=>i%10===0).map(([s,w])=>`${(pad+wMax/2+w+tab).toFixed(4)},${(pad+s).toFixed(4)}`).join(' L');
+ const ink=css('--ink'),mut=css('--mut');
+ const inner=`<path d="${path}" fill="none" stroke="${ink}" stroke-width="${vbW/300}"/><path d="${tabP}" fill="none" stroke="${mut}" stroke-width="${vbW/500}" stroke-dasharray="${vbW/80}"/><line x1="${pad+wMax/2}" y1="${pad}" x2="${pad+wMax/2}" y2="${pad+sMax}" stroke="${mut}" stroke-width="${vbW/600}" stroke-dasharray="${vbW/120}"/>`;
+ const g=$('gore');g.setAttribute('viewBox',`0 0 ${vbW} ${vbH}`);g.innerHTML=inner;
+ const rows=[];for(let s=0;s<=sMax+1e-9;s+=.02){let j=pts.findIndex(p=>p[0]>=s);if(j<0)j=pts.length-1;rows.push(`<tr><td>${cm(s)}</td><td>${cm(pts[j][1]*2)}</td></tr>`)}
+ rows.push(`<tr><td>${cm(sMax)} (borde)</td><td>${cm(wMax)}</td></tr>`);
+ $('gTab').innerHTML='<tr><th>Desde la punta</th><th>Ancho</th></tr>'+rows.join('');
+ // SVG descargable en milímetros, con líneas negras sobre blanco
+ const mm=v=>(v*1000).toFixed(1);const P='M'+pts.map(([s,w])=>`${mm(pad+wMax/2+w)},${mm(pad+s)}`).join(' L')+' L'+pts.slice().reverse().map(([s,w])=>`${mm(pad+wMax/2-w)},${mm(pad+s)}`).join(' L')+'Z';
+ const T='M'+pts.filter((_,i)=>i%10===0).map(([s,w])=>`${mm(pad+wMax/2+w+tab)},${mm(pad+s)}`).join(' L');
+ goreSVG=`<svg xmlns="http://www.w3.org/2000/svg" width="${mm(vbW)}mm" height="${mm(vbH+.03)}mm" viewBox="0 0 ${mm(vbW)} ${mm(vbH+.03)}"><rect width="100%" height="100%" fill="#fff"/><path d="${P}" fill="none" stroke="#000" stroke-width="0.5"/><path d="${T}" fill="none" stroke="#777" stroke-width="0.4" stroke-dasharray="4 3"/><line x1="${mm(pad)}" y1="${mm(vbH+.015)}" x2="${mm(pad+.1)}" y2="${mm(vbH+.015)}" stroke="#000" stroke-width="0.6"/><text x="${mm(pad+.105)}" y="${mm(vbH+.018)}" font-size="5" font-family="sans-serif">10 cm (medilo para verificar la escala)</text><text x="${mm(pad)}" y="${mm(pad)-6}" font-size="5" font-family="sans-serif">Gajo para parábola de ${cm(S.D)}, profundidad ${cm(S.h)}, foco a ${cm(S.f)}. Cortá ${N} iguales. Línea punteada: pestaña para pegar.</text></svg>`}
+let goreSVG='';
+$('gDl').onclick=()=>{const b=new Blob([goreSVG],{type:'image/svg+xml'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='gajo-parabola-'+Math.round(S.D*100)+'cm-'+$('gN').value+'gajos.svg';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+function buildText(){$('bSize').textContent=cm(S.D)+' de diámetro y '+cm(S.h)+' de profundidad';$('bF').textContent=cm(S.f);document.querySelectorAll('.bFf').forEach(e=>e.textContent=cm(S.f));
+ $('cSize').textContent='un tubo de '+cm(S.L)+' y '+S.n+' ranuras por lado';
+ const rows=[];for(let i=1;i<S.n;i++){const x=i/(S.n-1)*S.L;rows.push(`<tr><td>${i}</td><td>${cm(x)}</td></tr>`)}
+ $('cTab').innerHTML=`<tr><th>Ranura</th><th>Desde la punta abierta</th></tr><tr><td>0</td><td>la punta misma (abierta)</td></tr>`+rows.join('')+`<tr><td colspan="2" class="note">Separación ${cm(S.L/(S.n-1))}. Ideal: menos de 2,5 cm para que funcione hasta 7 kHz.</td></tr>`}
+
+/* ---------- Conexiones ---------- */
+let raf=0;const later=fn=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(fn)};
+const allDish=()=>{readDish();drawCut();drawCurve();drawDPolar();dishStats();drawGore();buildText();drawRange()};
+const allTube=()=>{readTube();drawTube();drawTPolar();tubeStats();buildText();drawRange()};
+['dD','dH','dZ','dT','dCap'].forEach(id=>$(id).addEventListener('input',()=>{readDish();drawCut();later(allDish)}));
+$('dF').addEventListener('input',()=>{readDish();later(drawDPolar)});
+['tL','tN','tCap'].forEach(id=>$(id).addEventListener('input',()=>{readTube();drawTube();later(allTube)}));
+['tF','tT'].forEach(id=>$(id).addEventListener('input',()=>{readTube();drawTube();later(drawTPolar)}));
+['rV','rN'].forEach(id=>$(id).addEventListener('input',drawRange));
+$('gN').addEventListener('input',drawGore);
+readDish();readTube();
+const redraw=()=>{drawCut();drawCurve();drawDPolar();drawTube();drawTPolar();drawRange();drawGore()};
+let ro=0;new ResizeObserver(()=>{cancelAnimationFrame(ro);ro=requestAnimationFrame(redraw)}).observe(document.body);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redraw);
+dishStats();tubeStats();buildText();redraw();
+window.simAcustica={dishField,dishDI,tubeResp,tubeDI,sii,reach,systems,S};
+}
+</script>
+</body>
+</html>
