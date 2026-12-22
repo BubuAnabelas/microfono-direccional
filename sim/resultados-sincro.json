@@ -1,0 +1,37 @@
+{
+ "error_deriva_ppm": {
+  "mediana": 0.3268245878048494,
+  "p90": 1.2885255403118017
+ },
+ "segundos": 1255,
+ "sin_puerta": {
+  "casos": 29,
+  "mejor": 0.5125,
+  "mejorB": 0.5181,
+  "A": 0.5177,
+  "B": 0.5281,
+  "C": 0.5451,
+  "D": 0.5286,
+  "O": 0.572,
+  "E": 0.5402,
+  "Emejor": 0.5129,
+  "D_gana_al_mejor": 15,
+  "E_gana_al_mejor": 20,
+  "E_falla": 0
+ },
+ "con_puerta": {
+  "casos": 31,
+  "mejor": 0.4209,
+  "mejorB": 0.4266,
+  "A": 0.4271,
+  "B": 0.4387,
+  "C": 0.4477,
+  "D": 0.4412,
+  "O": 0.4452,
+  "E": 0.4429,
+  "Emejor": 0.4194,
+  "D_gana_al_mejor": 18,
+  "E_gana_al_mejor": 22,
+  "E_falla": 0
+ }
+}

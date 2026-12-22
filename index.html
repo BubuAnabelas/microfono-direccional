@@ -216,7 +216,7 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <div id="gMsg" class="msg" hidden></div>
 <div id="gOut"></div>
 <div class="row"><button id="gBest" disabled>▶ Mejor celular</button><button id="gSum" disabled>▶ Suma alineada</button></div>
-<p class="note">Los dos botones mandan el audio a “Escuchar a distancia” para limpiarlo y compararlo. En 200 habitaciones simuladas el mapa salió con unos 3 cm de error y la fuente con alrededor de 1,5 m, pero la suma alineada todavía no le gana al mejor celular solo: solo gana cuando la alineación es perfecta. Por eso conviene probar las dos. Usalo con personas que saben que están grabando.</p>
+<p class="note">Los dos botones mandan el audio a “Escuchar a distancia” para limpiarlo y compararlo. En 200 habitaciones simuladas el mapa salió con unos 3 cm de error y la fuente con alrededor de 1,5 m. Con la sala, al detener cada celular pita una vez más: así se mide cuánto se corrió su reloj y la suma alineada le gana al mejor celular solo en 2 de cada 3 habitaciones simuladas. En el modo manual no hay pitidos finales y la suma rinde más o menos igual que el mejor celular, así que conviene probar los dos botones. Usalo con personas que saben que están grabando.</p>
 </div>
 </div></section>
 
@@ -774,15 +774,30 @@ function mfilt(x,ref){ // correlación con la plantilla por bloques (overlap-sav
   for(let k=0;k<L&&s+k<x.length;k++)out[s+k]=Math.abs(re[k])}
  return out;
 }
-function gDetect(x,fs,K=GB.length){ // tiempos de llegada (s) de cada pitido en una grabación
- const seg=x.subarray(0,Math.min(x.length,Math.floor((G_START+G_STEP*K+8)*fs))),cs=[];
+function gDetect(x,fs,K=GB.length,t0=0){ // tiempos de llegada (s) de cada pitido en una grabación (desde el segundo t0)
+ const i0=Math.floor(t0*fs),seg=x.subarray(i0,Math.min(x.length,i0+Math.floor((G_START+G_STEP*K+8)*fs))),cs=[];
  for(let k=0;k<K;k++)cs.push(mfilt(seg,gChirp(k,fs)));
  const med=c=>{const s=[];for(let i=0;i<c.length;i+=97)s.push(c[i]);s.sort((p,q)=>p-q);return s[s.length>>1]||1e-20};
  const peak=(c,a=0,b=c.length,skip=-1e9)=>{let v=0,bi=-1;for(let i=Math.max(0,a);i<Math.min(c.length,b);i++){if(Math.abs(i-skip)<.4*fs)continue;if(c[i]>v){v=c[i];bi=i}}return{i:bi,score:v/med(c)}};
  const ps=cs.map(c=>peak(c));let own=0;ps.forEach((p,k)=>{if(p.score>ps[own].score)own=k});
  // los demás pitidos llegan G_STEP segundos por turno, con hasta 3,5 s de diferencia en el arranque de cada grabación
  const res=cs.map((c,k)=>{if(k===own)return ps[k];const mid=ps[own].i+G_STEP*(k-own)*fs,w=3.5*fs;return peak(c,mid-w,mid+w,ps[own].i)});
- return{own,t:res.map(p=>p.score>9?p.i/fs:null),score:res.map(p=>p.score)};
+ return{own,t:res.map(p=>p.score>9?p.i/fs+i0/fs:null),score:res.map(p=>p.score)};
+}
+// Segunda ronda de pitidos al final (modo sala): mide cuánto se adelantó o atrasó el reloj de cada celular durante la grabación,
+// remuestrea cada grabación al ritmo del celular 1 y la recorta antes de esos pitidos. Con eso el retardo de la voz entre celulares queda fijo.
+const G_END=1;
+function gEndFix(xs,fs,N,detsS,geo){
+ const K=N||GB.length,segLen=G_END+G_STEP*K+4,ids=geo.ids;
+ const detsE=xs.map(x=>gDetect(x,fs,K,Math.max(0,x.length/fs-segLen)));
+ if(detsE.some((d,i)=>d.own!==ids[i]))return null;
+ const gE=gGeometry(detsE);let ok=0;
+ const rate=xs.map((_,j)=>{if(j===0)return 0;const tS=detsS[j].t[ids[j]],tE=detsE[j].t[ids[j]];if(geo.th[j]==null||gE.th[j]==null||tS==null||tE==null||tE-tS<5)return null;ok++;return (gE.th[j]-geo.th[j])/(tE-tS)});
+ if(!ok)return null;
+ const xs2=xs.map((x,j)=>{const rt=rate[j]??0,first=Math.min(...detsE[j].t.filter(v=>v!=null)),end=Math.max(0,Math.floor((first-.3)*fs)),k=1+rt,n=Math.floor(end*k),y=new Float32Array(n);
+  for(let m=0;m<n;m++){const p=m/k,q=Math.floor(p),f=p-q;y[m]=(x[q]||0)*(1-f)+(x[q+1]||0)*f}return y});
+ const th=xs.map((_,j)=>j===0?0:rate[j]==null?null:geo.th[j]-rate[j]*detsS[j].t[ids[j]]);
+ return {xs:xs2,geo:{...geo,th},rate};
 }
 function gGeometry(dets){ // dets[i]: detección de la grabación i. Devuelve distancias, relojes y posiciones
  const n=dets.length,ids=dets.map(d=>d.own),D=[...Array(n)].map(()=>new Array(n).fill(null)),th=new Array(n).fill(null);
@@ -820,10 +835,10 @@ function gccLag(a,b,maxLag,fs){ // cuántas muestras está atrasada b respecto d
  fft(ar,ai,true);let best=-1e9,bl=0;for(let l=-maxLag;l<=maxLag;l++){const v=ar[(l+n)%n];if(v>best){best=v;bl=l}}
  return{lag:bl,c:best};
 }
-function gCombine(xs,fs,geo,orc,den){ // alinea todas las grabaciones al reloj de la primera y las suma con pesos
+function gCombine(xs,fs,geo,orc,den,opt){opt=opt||{}; // alinea todas las grabaciones al reloj de la primera y las suma con pesos
  const inMap=geo.pos&&geo.pos.filter(Boolean).length>=3,okIdx=geo.th.map((t,j)=>t!=null&&(!inMap||geo.pos[j])?j:-1).filter(j=>j>=0);
  if(okIdx.length<xs.length){const sub=okIdx.map(j=>xs[j]),g2={...geo,ids:okIdx.map(j=>geo.ids[j]),th:okIdx.map(j=>geo.th[j]),ownT:okIdx.map(j=>geo.ownT[j]),D:okIdx.map(i=>okIdx.map(j=>geo.D[i][j])),pos:geo.pos?okIdx.map(j=>geo.pos[j]):null};
-  const res=gCombine(sub,fs,g2,orc&&((j,b,T0,r,th)=>{const thF=new Array(xs.length).fill(0);okIdx.forEach((q,k)=>thF[q]=th[k]);return orc(okIdx[j],b,T0,okIdx[r],thF)}),den),map=a=>{const o=new Array(xs.length).fill(null);okIdx.forEach((j,k)=>o[j]=a[k]);return o};
+  const res=gCombine(sub,fs,g2,orc&&((j,b,T0,r,th)=>{const thF=new Array(xs.length).fill(0);okIdx.forEach((q,k)=>thF[q]=th[k]);return orc(okIdx[j],b,T0,okIdx[r],thF)}),den,opt),map=a=>{const o=new Array(xs.length).fill(null);okIdx.forEach((j,k)=>o[j]=a[k]);return o};
   return{...res,ref:okIdx[res.ref],tdoa:map(res.tdoa),lags:map(res.lags),used:okIdx}}
  const n=xs.length,th=geo.th.map(t=>t??0),ends=xs.map((x,j)=>x.length/fs+th[j]);
  const T0=Math.max(...geo.ownT.map((t,j)=>(t??G_START+G_STEP*geo.ids[j])+th[j]))+G_T+.6,T1=Math.min(...ends)-.05,len=Math.max(0,Math.floor((T1-T0)*fs));
@@ -858,7 +873,8 @@ function gCombine(xs,fs,geo,orc,den){ // alinea todas las grabaciones al reloj d
  if(!pred)pred=ys.map((y,j)=>{if(j===r)return 0;const f=contrast(r,j);let bv=-1e9,bl=0;for(let l=-maxLag;l<=maxLag;l++)if(f[l+maxLag]>bv){bv=f[l+maxLag];bl=l}return bl});
  const refine=ys.map((y,j)=>{if(!geo.pos||j===r)return 0;const f=contrast(r,j),c0=Math.round(pred[j]);let bv=-1e9,bl=c0;for(let l=c0-24;l<=c0+24;l++){if(Math.abs(l)>maxLag)continue;if(f[l+maxLag]>bv){bv=f[l+maxLag];bl=l}}return bl-c0});
  // 2) Retardo de cada dispositivo por tramo; con mapa se busca cerca del retardo que predice la fuente encontrada
- const lags=orc?ys.map((y,j)=>[...Array(nb)].map((_,b)=>orc(j,b,T0,r,th))):ys.map((y,j)=>{if(j===r)return new Array(nb).fill(0);
+ // con relojes ya sincronizados (opt.constLag) el retardo de la voz entre dispositivos es fijo: se usa uno solo por dispositivo
+ const lags=orc?ys.map((y,j)=>[...Array(nb)].map((_,b)=>orc(j,b,T0,r,th))):opt.constLag?ys.map((y,j)=>new Array(nb).fill(j===r?0:Math.round(pred[j]+(refine[j]||0)))):ys.map((y,j)=>{if(j===r)return new Array(nb).fill(0);
   const pts=[];for(let b=0;b<nb;b++){if(!voiced[b])continue;let g;
    if(pred){const f=gccFn(zs[r].subarray(b*B,b*B+B),zs[j].subarray(b*B,b*B+B),maxLag,fs),c0=Math.round(pred[j]+(refine[j]||0)),W=Math.max(40,Math.round(.0008*fs));let bv=-1e9,bl=c0;for(let l=c0-W;l<=c0+W;l++){if(Math.abs(l)>maxLag)continue;if(f[l+maxLag]>bv){bv=f[l+maxLag];bl=l}}g={lag:bl,c:bv}}
    else g=gccLag(zs[r].subarray(b*B,b*B+B),zs[j].subarray(b*B,b*B+B),maxLag,fs);
@@ -985,19 +1001,22 @@ $('gFiles').onchange=async e=>{
  try{const ctx=getCtx(),xs=[];for(const f of fl){const b=await ctx.decodeAudioData(await f.arrayBuffer());xs.push(b.getChannelData(0).slice())}
   await gAnalyze(xs,ctx.sampleRate)}catch(err){gSay('No pude analizar las grabaciones: '+(err&&err.message||err));$('gOut').innerHTML=''}
 };
-async function gAnalyze(xs,fs,N){
+async function gAnalyze(xs,fs,N,end){
  gSay('');$('gOut').innerHTML='<p class="note">Analizando '+xs.length+' grabaciones…</p>';await sleep(40);
  try{
   const dets=xs.map(x=>gDetect(x,fs,N||GB.length)),ids=dets.map(d=>d.own);
   if(new Set(ids).size<ids.length){gSay(N?'No se oyeron bien los pitidos de todos los celulares. Subí el volumen al máximo, acercalos (a menos de 10 m entre sí) y volvé a grabar.':'Dos grabaciones tienen el mismo pitido propio: ¿cargaste dos veces el mismo archivo o dos celulares tenían el mismo número?');$('gOut').innerHTML='';return}
   const geo=gGeometry(dets);await sleep(20);
-  const den=y=>stft(y,fs,{auto:true,preset:'voz',nr:80}).y,cb=gCombine(xs,fs,geo,null,den);
-  gRes={xs,fs,geo,cb};
+  const den=y=>stft(y,fs,{auto:true,preset:'voz',nr:80}).y;let cb,fx=null;
+  if(end){fx=gEndFix(xs,fs,N,dets,geo);if(fx)cb=gCombine(fx.xs,fs,fx.geo,null,den,{constLag:true});
+   else{const cut=(G_END+G_STEP*(N||GB.length)+1.3)*fs;xs=xs.map(x=>x.subarray(0,Math.max(fs,x.length-cut)))}}
+  if(!cb)cb=gCombine(xs,fs,geo,null,den);
+  gRes={xs,fs,geo,cb,fx};
   const name=i=>'Celular '+(ids[i]+1),rows=[];
   for(let i=0;i<xs.length;i++)for(let j=i+1;j<xs.length;j++)rows.push(`<tr><td>${name(i)} ↔ ${name(j)}</td><td>${geo.D[i][j]==null?'sin dato (no se oyó el pitido)':geo.D[i][j].toFixed(2)+' m'}</td></tr>`);
   const used=cb.used||xs.map((_,i)=>i),miss=xs.map((_,i)=>i).filter(i=>!used.includes(i));
   $('gOut').innerHTML='<h3 style="margin-top:14px">Distancias medidas con los pitidos</h3><table class="scroll" style="width:100%;border-collapse:collapse">'+rows.join('')+'</table>'
-   +'<p class="note">Mejor señal: '+name(cb.ref)+'.'+(miss.length?' Quedaron afuera de la suma: '+miss.map(name).join(', ')+' (no se pudo sincronizar su reloj).':'')+(cb.loc?' La voz parece venir del punto marcado con la estrella.':' Con menos de 3 celulares ubicados no se puede dibujar el mapa.')+'</p>';
+   +'<p class="note">Mejor señal: '+name(cb.ref)+'.'+(miss.length?' Quedaron afuera de la suma: '+miss.map(name).join(', ')+' (no se pudo sincronizar su reloj).':'')+(cb.loc?' La voz parece venir del punto marcado con la estrella.':' Con menos de 3 celulares ubicados no se puede dibujar el mapa.')+(fx?' Relojes corregidos con los pitidos finales (se corrieron hasta '+Math.round(Math.max(...fx.rate.filter(v=>v!=null).map(Math.abs))*1e6)+' partes por millón).':'')+'</p>';
   $('gBest').disabled=$('gSum').disabled=false;gDraw();
  }catch(err){gSay('No pude analizar las grabaciones: '+(err&&err.message||err));$('gOut').innerHTML=''}
 }
@@ -1043,14 +1062,20 @@ $('sShare').onclick=async()=>{const u=location.origin+location.pathname+'?sala='
 $('sGo').onclick=()=>{const R=gRoom;if(!R||R.rec||mode!=='idle')return;stopPlay();
  const g=R.guests.filter(g=>g.open),N=Math.max(...g.map(g=>g.k),0)+1,at=performance.now()+1500;R.N=N;R.rec=true;R.got={};
  g.forEach(x=>x.c.send({t:'start',at,N}));sSay('Arrancando todos juntos…');sUI();setTimeout(()=>gStart(0,N),1500)};
-$('sStop').onclick=()=>{const R=gRoom;if(!R||!R.rec)return;R.rec=false;const b=gStop(0);R.got[0]={x:b.x,fs:b.fs};R.wait=true;
- R.guests.filter(g=>g.open).forEach(g=>g.c.send({t:'stop'}));sUI();sCollect()};
+// al detener, cada celular pita una vez más en su turno: con eso se mide cuánto se corrió su reloj durante la grabación
+function gEndRound(k,N,done){clearInterval(gTimer);const t0=performance.now(),tb=G_END+G_STEP*k,tEnd=G_END+G_STEP*N+1;let beeped=false;
+ gTimer=setInterval(()=>{const t=(performance.now()-t0)/1000;if(!beeped&&t>=tb){beeped=true;playChirp(GB[k][0],GB[k][1],G_T)}
+  $('sT').textContent='Pitidos finales para medir los relojes: no muevas los celulares ('+Math.max(0,Math.ceil(tEnd-t))+' s).';
+  if(t>=tEnd){clearInterval(gTimer);done(gStop(k))}},100)}
+$('sStop').onclick=()=>{const R=gRoom;if(!R||!R.rec||R.ending)return;R.ending=true;$('sStop').disabled=true;
+ R.guests.filter(g=>g.open).forEach(g=>g.c.send({t:'stop'}));
+ gEndRound(0,R.N,b=>{R.rec=false;R.ending=false;$('sStop').disabled=false;R.got[0]={x:b.x,fs:b.fs};R.wait=true;sUI();sCollect()})};
 function sCollect(){const R=gRoom;if(!R||!R.wait)return;const need=R.guests.filter(g=>g.open&&!R.got[g.k]).length;
  if(need){sSay('Juntando grabaciones… faltan '+need+'.');return}
  R.wait=false;const ks=Object.keys(R.got).map(Number).sort((a,b)=>a-b);if(ks.length<2){sSay('Solo llegó una grabación.');return}
  const fs=R.got[0].fs,xs=ks.map(k=>R.got[k].fs===fs?R.got[k].x:null);
  sSay('Llegaron '+ks.length+' grabaciones.');
- (async()=>{for(let i=0;i<xs.length;i++)if(!xs[i])xs[i]=await resample(R.got[ks[i]].x,R.got[ks[i]].fs,fs);gAnalyze(xs,fs,R.N)})()}
+ (async()=>{for(let i=0;i<xs.length;i++)if(!xs[i])xs[i]=await resample(R.got[ks[i]].x,R.got[ks[i]].fs,fs);gAnalyze(xs,fs,R.N,true)})()}
 // Invitado
 async function sJoin(){
  if(mode!=='idle')return;const code=$('sCode').value.trim().toUpperCase();if(!/^[A-Z]{4}$/.test(code)){sSay('El código tiene 4 letras.');return}
@@ -1065,7 +1090,7 @@ async function sJoin(){
   else if(m.t==='lleno'){sSay('La sala está llena o ya empezó a grabar.');sClose()}
   else if(m.t==='pong'){const b=performance.now(),rtt=b-m.a;if(rtt<R.best){R.best=rtt;R.off=m.h-(m.a+b)/2}}
   else if(m.t==='start'){stopPlay();R.rec=true;R.N=m.N;sUI();const w=m.at-R.off-performance.now();sSay('Arrancando todos juntos…');setTimeout(()=>gStart(R.k,m.N),Math.max(0,w))}
-  else if(m.t==='stop'){if(mode==='grp'){const b=gStop(R.k);R.rec=false;sUI();sSay('Mandando mi grabación al celular 1…');c.send({t:'audio',k:R.k,fs:b.fs,d:i16(b.x)});sSay('Grabación enviada. El resultado aparece en el celular 1.')}}});
+  else if(m.t==='stop'){if(mode==='grp')gEndRound(R.k,R.N,b=>{R.rec=false;sUI();sSay('Mandando mi grabación al celular 1…');c.send({t:'audio',k:R.k,fs:b.fs,d:i16(b.x)});sSay('Grabación enviada. El resultado aparece en el celular 1.')})}});
  c.on('close',()=>{if(gRoom===R){if(mode==='grp'){gStop(R.k);$('sT').textContent='Se cortó la conexión con el celular 1. Tu grabación quedó acá: podés descargarla en el modo manual.'}else sSay('Se cerró la sala.');sClose()}});
  setTimeout(()=>{if(gRoom===R&&R.k==null){sSay('No encontré esa sala. Revisá el código.');sClose()}},12000);
 }

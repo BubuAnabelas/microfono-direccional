@@ -58,7 +58,7 @@ th{font-weight:600}
 .bar i{display:block;height:16px;border-radius:8px}
 .bar b{text-align:right;font-variant-numeric:tabular-nums}
 .track{background:var(--line);border-radius:8px}
-#dCut{aspect-ratio:16/11}#dCurve,#rChart{aspect-ratio:16/9}#dPolar,#tPolar{aspect-ratio:1/1;max-width:420px;margin:auto}#tCut{aspect-ratio:3/1}#aLay{aspect-ratio:2/1}#aPolar{aspect-ratio:1/1;max-width:420px;margin:auto}
+#dCut{aspect-ratio:16/11}#dCurve,#rChart{aspect-ratio:16/9}#dPolar,#tPolar{aspect-ratio:1/1;max-width:420px;margin:auto}#tCut{aspect-ratio:3/1}#aLay{aspect-ratio:2/1}.scene{aspect-ratio:1/1;max-width:460px;margin:auto}#vsC{aspect-ratio:2.2/1}@media(max-width:600px){#vsC{aspect-ratio:1/1.1}}#aPolar{aspect-ratio:1/1;max-width:420px;margin:auto}
 #pCut{aspect-ratio:4/3}#oChart{aspect-ratio:16/10}#pAx,#pLat{aspect-ratio:2/1}
 #gore{width:100%;max-height:420px;background:var(--bg);border-radius:12px}
 footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
@@ -71,7 +71,7 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <p>Para escuchar lejos, lo que más rinde es juntar más sonido antes de que llegue al micrófono. Acá podés simular las dos formas clásicas de hacerlo (parábola y cañón), la moderna (un arreglo de micrófonos apuntado por software), y después construirlas.</p>
 </div></header>
 <nav class="scroll" aria-label="Secciones">
-<a href="#parabola">Simular parábola</a><a href="#disenar">Diseñá tu parábola</a><a href="#mic">Dónde va el micrófono</a><a href="#canon">Simular cañón</a><a href="#arreglo">Simular arreglo</a><a href="#alcance">¿Hasta dónde llego?</a><a href="#armar-parabola">Armar la parábola</a><a href="#armar-canon">Armar el cañón</a><a href="#armar-arreglo">Armar el arreglo</a>
+<a href="#parabola">Simular parábola</a><a href="#disenar">Diseñá tu parábola</a><a href="#mic">Dónde va el micrófono</a><a href="#canon">Simular cañón</a><a href="#arreglo">Simular arreglo</a><a href="#vs">Arreglo o En grupo</a><a href="#alcance">¿Hasta dónde llego?</a><a href="#armar-parabola">Armar la parábola</a><a href="#armar-canon">Armar el cañón</a><a href="#armar-arreglo">Armar el arreglo</a>
 </nav>
 
 <section id="parabola"><div class="w grid">
@@ -99,11 +99,16 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <select id="dCap"><option value="omni">Omnidireccional (el del celular o un corbatero común)</option><option value="card">Cardioide mirando al plato</option></select>
 <div class="stats" id="dStats"></div>
 <p class="note" id="dNote"></p>
-<h3>Diagrama polar</h3>
+<h3>Qué escucha, visto desde arriba</h3>
+<canvas id="dScene" class="scene" aria-label="Vista desde arriba con el plato en el centro, la voz y tres ruidos alrededor"></canvas>
+<p class="note">Arrastrá la voz y los ruidos para cambiarlos de lugar. La mancha roja muestra para dónde escucha más fuerte; el círculo punteado es lo que escucharía un micrófono solo.</p>
+<div id="dBars"></div>
+<p id="dSum"></p>
+<details><summary>Diagrama polar (versión técnica, por frecuencia)</summary>
 <label for="dF">Frecuencia <output id="dFo"></output></label>
 <input type="range" id="dF" min="0" max="100" value="62" step="1">
 <canvas id="dPolar" aria-label="Diagrama polar del plato: cuánto capta según la dirección"></canvas>
-<p class="note">Rojo: plato. Gris: el micrófono solo, que capta igual en todas direcciones. Escala en dB respecto del micrófono solo.</p>
+<p class="note">Rojo: plato. Gris: el micrófono solo, que capta igual en todas direcciones. Escala en dB respecto del micrófono solo.</p></details>
 </div>
 </div></section>
 
@@ -165,9 +170,14 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <div>
 <canvas id="tCut" aria-label="Tubo de interferencia con ranuras y una onda que llega en diagonal"></canvas>
 <p class="note">El sonido que llega de frente entra por todas las ranuras y viaja por el tubo junto con la onda de afuera: todo llega en fase a la cápsula del fondo. El que llega de costado entra por cada ranura en otro momento y se cancela.</p>
-<h3>Diagrama polar</h3>
+<h3>Qué escucha, visto desde arriba</h3>
+<canvas id="tScene" class="scene" aria-label="Vista desde arriba con el cañón en el centro, la voz y tres ruidos alrededor"></canvas>
+<p class="note">Arrastrá la voz y los ruidos para cambiarlos de lugar. La mancha roja muestra para dónde escucha más fuerte; el círculo punteado es lo que escucharía un micrófono solo.</p>
+<div id="tBars"></div>
+<p id="tSum"></p>
+<details><summary>Diagrama polar (versión técnica, por frecuencia)</summary>
 <canvas id="tPolar" aria-label="Diagrama polar del micrófono de cañón"></canvas>
-<p class="note">Rojo: cañón. Gris: el micrófono solo. Escala en dB.</p>
+<p class="note">Rojo: cañón. Gris: el micrófono solo. Escala en dB. La frecuencia se elige en el panel.</p></details>
 </div>
 <div class="panel">
 <h2>Simular el cañón</h2>
@@ -178,7 +188,7 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <input type="range" id="tN" min="4" max="40" value="18" step="1">
 <label for="tCap">Cápsula al fondo del tubo</label>
 <select id="tCap"><option value="omni">Omnidireccional (corbatero común)</option><option value="card">Cardioide</option><option value="super">Supercardioide (como los de cine)</option></select>
-<label for="tF">Frecuencia del diagrama <output id="tFo"></output></label>
+<label for="tF">Frecuencia del diagrama técnico <output id="tFo"></output></label>
 <input type="range" id="tF" min="0" max="100" value="62" step="1">
 <label for="tT">Ángulo de la onda en el dibujo <output id="tTo"></output></label>
 <input type="range" id="tT" min="0" max="90" value="40" step="1">
@@ -191,9 +201,14 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <div>
 <canvas id="aLay" aria-label="Disposición de los micrófonos del arreglo, vista de frente"></canvas>
 <p class="note" id="aLayT"></p>
-<h3>Diagrama polar (vista desde arriba)</h3>
+<h3>Qué escucha, visto desde arriba</h3>
+<canvas id="aScene" class="scene" aria-label="Vista desde arriba con el arreglo en el centro, la voz y tres ruidos alrededor"></canvas>
+<p class="note">Arrastrá la voz y los ruidos para cambiarlos de lugar. La mancha roja muestra para dónde escucha más fuerte; el círculo punteado es lo que escucharía un micrófono solo.</p>
+<div id="aBars"></div>
+<p id="aSum"></p>
+<details><summary>Diagrama polar (versión técnica, por frecuencia)</summary>
 <canvas id="aPolar" aria-label="Diagrama polar del arreglo de micrófonos apuntado por software"></canvas>
-<p class="note">Rojo: arreglo. Gris: un micrófono solo. Si aparecen otros lóbulos tan grandes como el principal, son “lóbulos fantasma”: el arreglo escucha igual de fuerte en esas direcciones.</p>
+<p class="note">Rojo: arreglo. Gris: un micrófono solo. Si aparecen otros lóbulos tan grandes como el principal, son “lóbulos fantasma”: el arreglo escucha igual de fuerte en esas direcciones. La frecuencia se elige en el panel.</p></details>
 </div>
 <div class="panel">
 <h2>Simular un arreglo de micrófonos</h2>
@@ -206,17 +221,26 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 <input type="range" id="aDs" min="0" max="100" value="26" step="1">
 <label for="aS">Apuntar a <output id="aSo"></output></label>
 <input type="range" id="aS" min="-60" max="60" value="0" step="1">
-<label for="aF">Frecuencia del diagrama <output id="aFo"></output></label>
+<label for="aF">Frecuencia del diagrama técnico <output id="aFo"></output></label>
 <input type="range" id="aF" min="0" max="100" value="62" step="1">
 <div class="row"><button id="aGrp">Probar como “En grupo” (4 celulares a 2 m)</button><button id="aReset">Volver a una placa de 16</button></div>
 <div class="stats" id="aStats"></div>
 <p class="note" id="aNote"></p>
-<h3>¿Es lo mismo que el modo “En grupo”?</h3>
-<p>Se parecen, pero no. En “En grupo” los celulares están a metros entre sí y cada uno tiene su propio reloj: los sincronizamos con pitidos a una fracción de milisegundo, y eso alcanza para <b>ubicar</b> de dónde viene la voz y elegir el celular más cercano. Para <b>formar un haz</b>, los micrófonos tienen que estar a menos de media onda entre sí (8,6 cm a 2 kHz) y sincronizados al microsegundo. Con celulares a 2 m el diagrama se llena de lóbulos fantasma: probá el botón de arriba.</p>
+<p class="note">Más abajo explicamos en qué se diferencia del modo “En grupo”.</p>
 </div>
 </div></section>
 
-<section id="alcance" class="sky"><div class="w grid">
+<section id="vs" class="sky"><div class="w">
+<h2>Arreglo o “En grupo”: ¿qué cambia?</h2>
+<p>Los dos usan varios micrófonos, pero hacen cosas distintas. La clave es el tamaño de la onda: a 2 kHz, donde está la claridad de la voz, de una cresta a la siguiente hay 17 cm. Para que varios micrófonos <b>sumen</b> una voz, las crestas tienen que coincidir con un error menor a un cuarto de onda: 4 cm de camino o una décima de milisegundo.</p>
+<canvas id="vsC" aria-label="Comparación: arreglo con micrófonos a pocos centímetros y celulares a metros, con las crestas de una onda que llega en diagonal"></canvas>
+<div class="cards" style="margin-top:14px">
+<div class="panel"><h3 style="margin-top:0">Arreglo: micrófonos a pocos cm</h3><ul><li>Todo el arreglo entra en una o dos crestas. Calcular cuánto atrasar cada micrófono es fácil y preciso.</li><li>Con un solo reloj, el error de tiempo es de microsegundos.</li><li><b>Sirve para apuntar</b>: sube la voz que está de frente y baja los ruidos que llegan de otros lados.</li><li>No se acerca a la fuente: la voz llega igual de débil a cada micrófono.</li></ul></div>
+<div class="panel"><h3 style="margin-top:0">En grupo: celulares a metros</h3><ul><li>Entre dos celulares caben decenas de crestas. Un error de 1° en la dirección o de 0,1 ms en el reloj ya desalinea las crestas.</li><li>Los pitidos sincronizan los relojes muy bien (en la simulación, con 0,1 ms de error), pero falta saber cuánto tarda la voz en llegar a cada celular, y eso se estima con error.</li><li><b>Sirve para ubicar y acercarse</b>: dice de dónde viene la voz y usa el celular que quedó más cerca. Pasar de 10 m a 2 m gana unos 14 dB, más que cualquier arreglo chico.</li></ul></div>
+</div>
+</div></section>
+
+<section id="alcance"><div class="w grid">
 <div>
 <canvas id="rChart" aria-label="Gráfico de inteligibilidad de la voz según la distancia para cada sistema"></canvas>
 <div class="legend"><span><i style="background:var(--mut)"></i>Celular solo</span><span><i style="background:var(--blu)"></i>Cañón</span><span><i style="background:var(--hot)"></i>Parábola</span><span><i style="background:var(--pur)"></i>Arreglo</span><span><i style="background:var(--grn)"></i>Celular cerca de la fuente (a 2 m)</span></div>
@@ -235,7 +259,7 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 </div>
 </div></section>
 
-<section id="armar-parabola"><div class="w grid">
+<section id="armar-parabola" class="sky"><div class="w grid">
 <div class="panel">
 <h2>Armar la parábola</h2>
 <p>Con las medidas de arriba (<span id="bSize"></span>), el foco queda a <b id="bF"></b> del centro del plato.</p>
@@ -270,7 +294,7 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 </div>
 </div></section>
 
-<section id="armar-canon" class="sky"><div class="w grid">
+<section id="armar-canon"><div class="w grid">
 <div class="panel">
 <h2>Armar el cañón</h2>
 <p>Con <span id="cSize"></span>:</p>
@@ -297,7 +321,7 @@ footer{padding:26px 0 40px;font-size:14px;color:var(--mut)}
 </div>
 </div></section>
 
-<section id="armar-arreglo"><div class="w grid">
+<section id="armar-arreglo" class="sky"><div class="w grid">
 <div class="panel">
 <h2>Armar el arreglo</h2>
 <h3>Opción 1: una placa ya hecha (lo más fácil)</h3>
@@ -617,16 +641,69 @@ function arrStats(){const P=S.aP,sn=10*Math.log10(P.length),di=[500,1000,2000,40
 function arrTable(){const P=S.aP,ds=P.map(p=>(p[1]*Math.sin(S.as))/C*1e3),mn=Math.min(...ds);
  $('aTab').innerHTML='<tr><th>Mic</th><th>Horizontal</th><th>Vertical</th><th>Atraso para apuntar</th></tr>'+P.slice(0,64).map((p,i)=>`<tr><td>${i+1}</td><td>${(p[1]*100).toFixed(1).replace('.',',')} cm</td><td>${(p[2]*100).toFixed(1).replace('.',',')} cm</td><td>${(ds[i]-mn).toFixed(3).replace('.',',')} ms</td></tr>`).join('');
  $('aTabT').textContent='Medido desde el centro de la placa, mirándola de frente. El atraso es para apuntar '+$('aSo').textContent+': a cada canal sumale ese atraso antes de sumar todos.'}
-const allArr=()=>{readArr();drawALay();drawAPolar();arrStats();arrTable();drawRange()};
+const allArr=()=>{readArr();drawALay();drawAPolar();aScene.draw();arrStats();arrTable();drawRange()};
 ['aGeo','aM','aDs','aS'].forEach(id=>$(id).addEventListener('input',()=>{readArr();drawALay();later(allArr)}));
 $('aF').addEventListener('input',()=>{readArr();later(drawAPolar)});
 $('aGrp').onclick=()=>{$('aGeo').value='lin';$('aM').value=4;$('aDs').value=100;$('aS').value=0;$('aF').value=62;allArr()};
 $('aReset').onclick=()=>{$('aGeo').value='grid';$('aM').value=16;$('aDs').value=26;$('aS').value=0;allArr()};
 
+
+/* ---------- Escenas vistas desde arriba ---------- */
+const SB=[700,1000,1400,2000,2800,4000]; // banda de claridad de la voz
+const bandAvg=f=>10*Math.log10(SB.reduce((a,q)=>a+10**(f(q)/10),0)/SB.length);
+const loud=v=>{const a=Math.abs(v);if(a<1.5)return 'igual que un micrófono solo';const k=Math.pow(2,a/10);if(k<1.95)return v>0?'un '+Math.round((k-1)*100)+' % más fuerte':'un '+Math.round((1-1/k)*100)+' % más bajo';return 'unas '+n1(k).replace(',0','')+' veces '+(v>0?'más fuerte':'más bajo')};
+class Scene{
+ constructor(pre,kind,resp,key){this.c=$(pre+'Scene');this.bars=$(pre+'Bars');this.sum=$(pre+'Sum');this.kind=kind;this.resp=resp;this.key=key;this.cache=null;
+  this.src=[{n:'Voz',a:0,v:true},{n:'Chicos jugando',a:70},{n:'Tránsito',a:-130},{n:'Perro',a:160}];this.drag=null;
+  const pos=e=>{const r=this.c.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
+  this.c.addEventListener('pointerdown',e=>{const [x,y]=pos(e);let best=null,bd=36;for(const s of this.src){const p=this.xy(s.a);const d=Math.hypot(p[0]-x,p[1]-y);if(d<bd){bd=d;best=s}}if(best){this.drag=best;this.c.setPointerCapture(e.pointerId);e.preventDefault()}});
+  this.c.addEventListener('pointermove',e=>{if(!this.drag)return;const [x,y]=pos(e),W=this.c.clientWidth,H=this.c.clientHeight;this.drag.a=Math.round(Math.atan2(x-W/2,-(y-H/2))*180/Math.PI);this.draw(true)});
+  const up=()=>{if(this.drag){this.drag=null;this.draw()}};this.c.addEventListener('pointerup',up);this.c.addEventListener('pointercancel',up);this.c.style.touchAction='none'}
+ xy(a){const W=this.c.clientWidth,H=this.c.clientHeight,R=Math.min(W,H)/2-34,t=a*Math.PI/180;return [W/2+R*.86*Math.sin(t),H/2-R*.86*Math.cos(t)]}
+ table(){const k=this.key();if(!this.cache||this.cache.k!==k){const v=[];for(let a=-180;a<=180;a+=3)v.push(bandAvg(q=>this.resp(a*Math.PI/180,q)));this.cache={k,v}}return this.cache.v}
+ at(a){const v=this.table(),x=(((a+180)%360)+360)%360/3,i=Math.floor(x),f=x-i;return v[i]*(1-f)+v[Math.min(v.length-1,i+1)]*f}
+ draw(fast){const [g,W,H]=fit(this.c),cx=W/2,cy=H/2,R=Math.min(W,H)/2-34,v=this.table(),top=Math.max(3,...v),bot=-25,rr=d=>R*Math.max(.02,(d-bot)/(top-bot)),hot=css('--hot'),ink=css('--ink'),mut=css('--mut');
+  g.fillStyle=hot;g.globalAlpha=.16;g.beginPath();v.forEach((d,i)=>{const t=(i*3-180)*Math.PI/180,x=cx+rr(d)*Math.sin(t),y=cy-rr(d)*Math.cos(t);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.fill();g.globalAlpha=1;g.strokeStyle=hot;g.lineWidth=2.5;g.stroke();
+  g.setLineDash([4,5]);g.strokeStyle=mut;g.lineWidth=1.5;g.beginPath();g.arc(cx,cy,rr(0),0,7);g.stroke();g.setLineDash([]);
+  g.font='12px Archivo,sans-serif';g.fillStyle=mut;g.textAlign='center';g.textBaseline='bottom';g.fillText('micrófono solo',cx,cy-rr(0)-3);
+  // aparato en el centro, mirando hacia arriba
+  g.strokeStyle=ink;g.fillStyle=ink;g.lineWidth=4;
+  if(this.kind==='dish'){g.beginPath();g.arc(cx,cy+14,16,Math.PI*1.15,Math.PI*1.85,false);g.stroke();g.beginPath();g.arc(cx,cy-4,3,0,7);g.fill()}
+  else if(this.kind==='tube'){g.fillRect(cx-4,cy-16,8,32)}else{for(let i=-2;i<=2;i++){g.beginPath();g.arc(cx+i*7,cy,2.6,0,7);g.fill()}}
+  g.font='13px Archivo,sans-serif';g.fillStyle=mut;g.textBaseline='top';g.fillText('apunta ↑',cx,cy+20);
+  for(const s of this.src){const [x,y]=this.xy(s.a),d=this.at(s.a);g.fillStyle=s.v?hot:ink;g.beginPath();g.arc(x,y,s.v?15:12,0,7);g.fill();
+   g.fillStyle=css('--bg');g.font='800 12px Archivo,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(s.v?'🗣':'♪',x,y+1);
+   g.fillStyle=ink;g.font='13px Archivo,sans-serif';g.textBaseline=y<cy?'bottom':'top';const dr=Math.round(d),t=s.n+' '+(dr>0?'+':dr<0?'−':'')+Math.abs(dr)+' dB',tw=g.measureText(t).width;g.fillText(t,Math.max(tw/2+4,Math.min(W-tw/2-4,x)),y+(y<cy?-17:17))}
+  if(fast)return;
+  const lv=this.src.map(s=>this.at(s.a)),vz=lv[0],nz=10*Math.log10(lv.slice(1).reduce((a,d)=>a+10**(d/10),0)),base=-10*Math.log10(this.src.length-1),gain=(vz-nz)-base;
+  this.bars.innerHTML=this.src.map((s,i)=>`<div class="bar"><span>${s.n}</span><span class="track"><i style="width:${Math.max(2,Math.min(100,(lv[i]+25)/(Math.max(top,0)+25)*100))}%;background:${s.v?'var(--hot)':'var(--mut)'}"></i></span><b>${lv[i]>=0?'+':'−'}${n1(Math.abs(lv[i]))} dB</b></div><div class="note" style="margin:-6px 0 6px 9.2em">${loud(lv[i])}</div>`).join('');
+  this.sum.innerHTML=gain>1.5?`Comparado con un micrófono solo, la voz queda <b>${n1(gain)} dB más por encima de los ruidos</b>: se oye ${loud(gain).replace('más fuerte','más clara')} frente a ellos. Es como si la voz estuviera ${n1(10**(gain/20)).replace(',0','')} veces más cerca.`:gain<-1.5?`Así ubicados, los ruidos quedan <b>más fuertes</b> que la voz: apuntá hacia la voz.`:`Así ubicados, casi no hay diferencia con un micrófono solo.`;if(this.extra)this.sum.innerHTML+=this.extra()}
+}
+const dScene=new Scene('d','dish',(a,q)=>dB(dishField(S.D,S.f,q,Math.abs(a),S.dz,0,24,48,S.card)),()=>[S.shape,S.D,S.f,S.dz,S.card].join());
+const tScene=new Scene('t','tube',(a,q)=>dB(tubeResp(S.L,S.n,q,Math.abs(a),S.cap)),()=>[S.L,S.n,S.cap].join());
+const aScene=new Scene('a','arr',(a,q)=>dB(arrAF(S.aP,q,uH(-a),uH(S.as))),()=>[S.ageo,S.aN,S.ad,S.as].join());
+aScene.extra=()=>S.ad>.5?' <b>Ojo:</b> con micrófonos tan separados esto pasa solo si la alineación es perfecta, y en la práctica no lo es (ver “Arreglo o En grupo” más abajo).':'';
+/* ---------- Arreglo vs En grupo: dibujo ---------- */
+function drawVs(){const c=$('vsC'),[g,W,H]=fit(c),ink=css('--ink'),mut=css('--mut'),hot=css('--hot'),stack=W<600;
+ const panels=stack?[[0,0,W,H/2],[0,H/2,W,H/2]]:[[0,0,W/2,H],[W/2,0,W/2,H]];
+ const draw=([x0,y0,w,h],title,spacing,n,scale)=>{g.save();g.beginPath();g.rect(x0+6,y0+6,w-12,h-12);g.clip();
+  const lam=.1715*scale,th=35*Math.PI/180,dx=Math.sin(th),dy=Math.cos(th),cx=x0+w/2,cy=y0+h*.62;
+  g.strokeStyle=mut;g.globalAlpha=.5;g.lineWidth=1.5;for(let k=-40;k<=40;k++){const px=cx+k*lam*dx,py=cy-k*lam*dy;g.beginPath();g.moveTo(px-dy*w*2,py-dx*w*2);g.lineTo(px+dy*w*2,py+dx*w*2);g.stroke()}g.globalAlpha=1;
+  const xs=[...Array(n)].map((_,i)=>cx+(i-(n-1)/2)*spacing*scale);g.fillStyle=ink;for(const x of xs){g.beginPath();g.arc(x,cy,6,0,7);g.fill()}
+  g.restore();g.fillStyle=ink;g.font='800 15px Archivo,sans-serif';g.textAlign='left';g.textBaseline='top';g.fillText(title,x0+14,y0+12);
+  // escala: 1 m o 17 cm (una onda)
+  g.strokeStyle=ink;g.fillStyle=ink;g.lineWidth=2;const sb=scale*(spacing<.1?.1715:1),sx=x0+14,sy=y0+52;g.beginPath();g.moveTo(sx,sy);g.lineTo(sx+sb,sy);g.moveTo(sx,sy-5);g.lineTo(sx,sy+5);g.moveTo(sx+sb,sy-5);g.lineTo(sx+sb,sy+5);g.stroke();
+  g.font='13px Archivo,sans-serif';g.textAlign='left';g.textBaseline='bottom';g.fillText(spacing<.1?'17 cm = una onda de 2 kHz':'1 m',sx,sy-6);
+  g.font='13px Archivo,sans-serif';g.fillStyle=mut;return {xs,cy,lam}};
+ const a=draw(panels[0],'Arreglo: 8 micrófonos a 4 cm',.04,8,Math.min(panels[0][2]*.55/.28,900)),b=draw(panels[1],'En grupo: 3 celulares a 2 m',2,3,panels[1][2]*.75/4);
+ const lab=(p,t1,t2)=>{g.fillStyle=mut;g.font='13px Archivo,sans-serif';g.textAlign='left';g.textBaseline='bottom';g.fillText(t1,p[0]+14,p[1]+p[3]-30);g.fillText(t2,p[0]+14,p[1]+p[3]-12)};
+ lab(panels[0],'Las líneas son las crestas de una onda de 2 kHz.','Todo el arreglo cabe en dos crestas.');
+ lab(panels[1],'Misma onda, a escala: las crestas quedan apretadas.','Entre celulares hay unas 12 crestas.')}
+
 /* ---------- Conexiones ---------- */
 let raf=0;const later=fn=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(fn)};
-const allDish=()=>{readDish();drawCut();drawCurve();drawDPolar();dishStats();drawGore();buildText();drawMic();drawRange()};
-const allTube=()=>{readTube();drawTube();drawTPolar();tubeStats();buildText();drawRange()};
+const allDish=()=>{readDish();drawCut();drawCurve();drawDPolar();dScene.draw();dishStats();drawGore();buildText();drawMic();drawRange()};
+const allTube=()=>{readTube();drawTube();drawTPolar();tScene.draw();tubeStats();buildText();drawRange()};
 ['dShape','dD','dH','dZ','dT','dCap'].forEach(id=>$(id).addEventListener('input',()=>{readDish();drawCut();later(allDish)}));
 $('dF').addEventListener('input',()=>{readDish();later(drawDPolar)});
 ['tL','tN','tCap'].forEach(id=>$(id).addEventListener('input',()=>{readTube();drawTube();later(allTube)}));
@@ -634,7 +711,7 @@ $('dF').addEventListener('input',()=>{readDish();later(drawDPolar)});
 ['rV','rN'].forEach(id=>$(id).addEventListener('input',drawRange));
 $('gN').addEventListener('input',drawGore);
 readDish();readTube();readArr();
-const redraw=()=>{drawALay();drawAPolar();oDraw(oLast?.[0],oLast?.[1]);drawMic();drawCut();drawCurve();drawDPolar();drawTube();drawTPolar();drawRange();drawGore()};
+const redraw=()=>{dScene.draw();tScene.draw();aScene.draw();drawVs();drawALay();drawAPolar();oDraw(oLast?.[0],oLast?.[1]);drawMic();drawCut();drawCurve();drawDPolar();drawTube();drawTPolar();drawRange();drawGore()};
 let ro=0;new ResizeObserver(()=>{cancelAnimationFrame(ro);ro=requestAnimationFrame(redraw)}).observe(document.body);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',redraw);
 dishStats();tubeStats();arrStats();arrTable();buildText();redraw();

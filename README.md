@@ -55,3 +55,12 @@ La geometría sale muy bien. La suma solo le gana al mejor celular cuando la ali
 ```
 node sim/grupo.mjs 200   # escribe sim/resultados-grupo.json
 ```
+
+### Pitidos finales para sincronizar mejor
+
+En la sala, al tocar “Detener y juntar” cada celular pita otra vez en su turno. Con los pitidos del principio y del final se mide cuánto se adelantó o atrasó cada reloj (error mediano 0,3 partes por millón en la simulación), se remuestrea cada grabación y se usa un retardo fijo por celular. En 60 habitaciones simuladas ([sim/resultados-sincro.json](sim/resultados-sincro.json), `node sim/sincro.mjs 60`):
+
+| ESTOI | Mejor celular | Suma (antes) | Suma con pitidos finales | Suma con alineación perfecta |
+|---|---|---|---|---|
+| Sin puerta | 0,513 | 0,518 | 0,540 (gana en 20 de 29) | 0,572 |
+| Con puerta | 0,421 | 0,427 | 0,443 (gana en 22 de 31) | 0,445 |
